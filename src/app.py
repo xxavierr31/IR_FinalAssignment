@@ -15,7 +15,6 @@ from __future__ import annotations
 import argparse
 import threading
 from pathlib import Path
-from typing import Any
 
 import gradio as gr
 from PIL import Image
@@ -55,33 +54,26 @@ class SearchEngineService:
             return self.encoder.encode_image(image)
 
 
+def _ensure_session(session: SearchSession | None) -> SearchSession:
+    return session if session is not None else SearchSession()
+
+
 def _format_caption(
     rank_label: str,
     result: SearchResult,
-    session: SearchSession,
 ) -> str:
-    badges: list[str] = []
-    j = session.judgments.get(result.image_id)
-    if j == "relevant":
-        badges.append("[+REL]")
-    elif j == "non_relevant":
-        badges.append("[-NON]")
-    if session.is_bookmarked(result.image_id):
-        badges.append("[SAVED]")
-    badge_str = (" " + " ".join(badges)) if badges else ""
-    return f"{rank_label} · cos {result.score:.3f} · {result.image_id}{badge_str}"
+    return f"{rank_label} · cos {result.score:.3f} · {result.image_id}"
 
 
 def _gallery_items(
     results: list[SearchResult],
     gallery: GalleryIndex,
-    session: SearchSession,
     prefix: str,
 ) -> list[tuple[str, str]]:
     items: list[tuple[str, str]] = []
     for idx, res in enumerate(results, 1):
         img_path = gallery.get_image_path(res.image_id)
-        items.append((str(img_path), _format_caption(f"{prefix}{idx}", res, session)))
+        items.append((str(img_path), _format_caption(f"{prefix}{idx}", res)))
     return items
 
 
@@ -99,7 +91,7 @@ def _bookmark_gallery_items(
 
 def _status_markdown(session: SearchSession, gallery: GalleryIndex, model_id: str) -> str:
     pos_cnt, neg_cnt = session.judgment_counts()
-    pending = " *(unapplied changes — click Refine)*" if session.has_pending_judgments() else ""
+    pending = " · **Unapplied feedback — click Refine Search**" if session.has_pending_judgments() else ""
     mode = session.query_mode or "idle"
     return (
         f"**Status:** {session.status_message}\n\n"
@@ -107,6 +99,46 @@ def _status_markdown(session: SearchSession, gallery: GalleryIndex, model_id: st
         f"**Judgments:** `+{pos_cnt} / -{neg_cnt}`{pending} · "
         f"**Saved:** `{len(session.bookmarks)}` · "
         f"**Gallery:** `{len(gallery)} images` (`{model_id}`)"
+    )
+
+
+def _feedback_queue_markdown(session: SearchSession) -> str:
+    pos_ids = [img_id for img_id, lbl in session.judgments.items() if lbl == "relevant"]
+    neg_ids = [img_id for img_id, lbl in session.judgments.items() if lbl == "non_relevant"]
+
+    if not pos_ids and not neg_ids:
+        return (
+            "#### Feedback Queue (Round "
+            f"{session.round_num})\n"
+            "_No images judged yet. Click an image, mark **Relevant (+)** or **Non-Relevant (-)**, "
+            "then click **Refine Search**._"
+        )
+
+    pos_str = ", ".join(f"`{i}`" for i in pos_ids) if pos_ids else "_none_"
+    neg_str = ", ".join(f"`{i}`" for i in neg_ids) if neg_ids else "_none_"
+    pending_note = (
+        "🔔 **Ready to refine** — click **Refine Search** to apply."
+        if session.has_pending_judgments()
+        else "✓ Applied in current round."
+    )
+    return (
+        f"#### Feedback Queue (Round {session.round_num})\n"
+        f"- ✅ **Relevant ({len(pos_ids)}):** {pos_str}\n"
+        f"- ❌ **Non-Relevant ({len(neg_ids)}):** {neg_str}\n\n"
+        f"{pending_note}"
+    )
+
+
+def _refine_button_update(session: SearchSession):
+    pos_cnt, neg_cnt = session.judgment_counts()
+    if session.has_pending_judgments():
+        return gr.update(
+            value=f"Refine Search (+{pos_cnt} / -{neg_cnt})",
+            variant="primary",
+        )
+    return gr.update(
+        value="Refine Search (Rocchio)",
+        variant="secondary",
     )
 
 
@@ -122,18 +154,25 @@ def _selected_panel_outputs(
         )
 
     img_path = str(gallery.get_image_path(img_id))
-    j = session.judgments.get(img_id, "unjudged")
-    bm = "Yes" if session.is_bookmarked(img_id) else "No"
+    j = session.judgments.get(img_id)
+    if j == "relevant":
+        j_badge = "✅ **RELEVANT (+)**"
+    elif j == "non_relevant":
+        j_badge = "❌ **NON-RELEVANT (-)**"
+    else:
+        j_badge = "⬜ Unjudged"
+
+    bm_badge = "⭐ **Bookmarked**" if session.is_bookmarked(img_id) else "Not bookmarked"
 
     score_info = ""
     for rank, r in enumerate(session.main_results, 1):
         if r.image_id == img_id:
-            score_info = f"Main Rank #{rank} · cos = `{r.score:.4f}`"
+            score_info = f"Main Rank `#{rank}` · cos = `{r.score:.4f}`"
             break
     if not score_info:
         for rank, r in enumerate(session.explore_results, 1):
             if r.image_id == img_id:
-                score_info = f"Exploration #{rank} · cos = `{r.score:.4f}`"
+                score_info = f"Exploration `E{rank}` · cos = `{r.score:.4f}`"
                 break
     if not score_info:
         score_info = "From Saved Collection"
@@ -141,25 +180,25 @@ def _selected_panel_outputs(
     info = (
         f"**Image ID:** `{img_id}`  \n"
         f"**Source:** {score_info}  \n"
-        f"**Judgment:** `{j}` · **Bookmarked:** `{bm}`"
+        f"**Judgment:** {j_badge}  \n"
+        f"**Bookmark:** {bm_badge}"
     )
     return img_path, info
-
-
-def _ensure_session(session: SearchSession | None) -> SearchSession:
-    return session if session is not None else SearchSession()
 
 
 def build_demo(service: SearchEngineService) -> gr.Blocks:
     gallery = service.gallery
     model_id = service.encoder.model_id
 
-    def render_all(session: SearchSession, ref_id: str | None):
-        main_items = _gallery_items(session.main_results, gallery, session, prefix="#")
-        explore_items = _gallery_items(session.explore_results, gallery, session, prefix="E")
+    def render_full(session: SearchSession, ref_id: str | None):
+        """Full UI refresh (only used when search results actually change)."""
+        main_items = _gallery_items(session.main_results, gallery, prefix="#")
+        explore_items = _gallery_items(session.explore_results, gallery, prefix="E")
         bm_items = _bookmark_gallery_items(gallery, session)
         sel_img, sel_info = _selected_panel_outputs(session, gallery)
         status = _status_markdown(session, gallery, model_id)
+        queue_md = _feedback_queue_markdown(session)
+        refine_upd = _refine_button_update(session)
         ref_badge = (
             f"Reference gallery ID: `{ref_id}` (excluded in composed search)"
             if ref_id
@@ -174,6 +213,8 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             bm_items,
             sel_img,
             sel_info,
+            queue_md,
+            refine_upd,
             ref_badge,
         )
 
@@ -190,7 +231,8 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             session.status_message = (
                 "Error: Please enter a text query, upload a reference image, or both."
             )
-            return render_all(session, ref_id)
+            gr.Warning("Enter a text query or upload a reference image first.")
+            return render_full(session, ref_id)
 
         try:
             text_vec = service.encode_text(text_clean) if text_clean else None
@@ -198,7 +240,6 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             active_ref_id = None
             if ref_image is not None:
                 if ref_id and gallery.has_image(ref_id):
-                    # Reuse cached gallery embedding for exact consistency & speed
                     image_vec = gallery.get_vector(ref_id)
                     active_ref_id = ref_id
                 else:
@@ -214,67 +255,99 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             )
         except Exception as exc:
             session.status_message = f"Search error: {exc}"
+            gr.Warning(f"Search error: {exc}")
 
-        return render_all(session, ref_id)
+        return render_full(session, ref_id)
 
     def on_ref_image_upload(ref_image: Image.Image | None, ref_id: str | None):
-        # User uploaded or cleared the image manually -> clear gallery ref_id
         return None, (
             "Uploaded custom reference image."
             if ref_image is not None
             else "No gallery reference ID active (uploaded images are searched as-is)."
         )
 
-    def on_select_main(evt: gr.SelectData, session: SearchSession | None, ref_id: str | None):
+    def _select_outputs(session: SearchSession):
+        """Lightweight selection update — does NOT reload any gallery."""
+        sel_img, sel_info = _selected_panel_outputs(session, gallery)
+        return session, sel_img, sel_info
+
+    def on_select_main(evt: gr.SelectData, session: SearchSession | None):
         session = _ensure_session(session)
         idx = int(evt.index)
         if 0 <= idx < len(session.main_results):
             session.selected_image_id = session.main_results[idx].image_id
-        return render_all(session, ref_id)
+        return _select_outputs(session)
 
-    def on_select_explore(evt: gr.SelectData, session: SearchSession | None, ref_id: str | None):
+    def on_select_explore(evt: gr.SelectData, session: SearchSession | None):
         session = _ensure_session(session)
         idx = int(evt.index)
         if 0 <= idx < len(session.explore_results):
             session.selected_image_id = session.explore_results[idx].image_id
-        return render_all(session, ref_id)
+        return _select_outputs(session)
 
-    def on_select_bookmark(evt: gr.SelectData, session: SearchSession | None, ref_id: str | None):
+    def on_select_bookmark(evt: gr.SelectData, session: SearchSession | None):
         session = _ensure_session(session)
         idx = int(evt.index)
         if 0 <= idx < len(session.bookmarks):
             session.selected_image_id = session.bookmarks[idx]
-        return render_all(session, ref_id)
+        return _select_outputs(session)
 
-    def on_judge(label: str, session: SearchSession | None, ref_id: str | None):
+    def on_judge(label: str, session: SearchSession | None):
+        """Update judgment state without reloading main/exploration galleries."""
         session = _ensure_session(session)
         if not session.selected_image_id:
             session.status_message = "Select an image first before marking relevance."
-            return render_all(session, ref_id)
-        if session.q0 is None:
+            gr.Warning("Click an image in the gallery first.")
+        elif session.q0 is None:
             session.status_message = "Run a search first before judging results."
-            return render_all(session, ref_id)
-        if label == "undo":
-            session.undo_judgment(session.selected_image_id)
+            gr.Warning("Run a search first before judging results.")
+        elif label == "undo":
+            msg = session.undo_judgment(session.selected_image_id)
+            gr.Info(msg)
         else:
-            session.set_judgment(session.selected_image_id, label)  # type: ignore[arg-type]
-        return render_all(session, ref_id)
+            msg = session.set_judgment(session.selected_image_id, label)  # type: ignore[arg-type]
+            gr.Info(msg)
 
-    def on_toggle_bookmark(session: SearchSession | None, ref_id: str | None):
+        _, sel_info = _selected_panel_outputs(session, gallery)
+        return (
+            session,
+            _status_markdown(session, gallery, model_id),
+            sel_info,
+            _feedback_queue_markdown(session),
+            _refine_button_update(session),
+        )
+
+    def on_toggle_bookmark(session: SearchSession | None):
+        """Toggle bookmark without reloading main/exploration galleries."""
         session = _ensure_session(session)
         if not session.selected_image_id:
             session.status_message = "Select an image first to bookmark or unbookmark it."
-            return render_all(session, ref_id)
-        session.toggle_bookmark(session.selected_image_id)
-        return render_all(session, ref_id)
+            gr.Warning("Click an image first to bookmark it.")
+        else:
+            _, msg = session.toggle_bookmark(session.selected_image_id)
+            gr.Info(msg)
+
+        _, sel_info = _selected_panel_outputs(session, gallery)
+        return (
+            session,
+            _status_markdown(session, gallery, model_id),
+            _bookmark_gallery_items(gallery, session),
+            sel_info,
+        )
 
     def on_use_as_reference(session: SearchSession | None, ref_id: str | None):
         session = _ensure_session(session)
         img_id = session.selected_image_id
         if not img_id or not gallery.has_image(img_id):
             session.status_message = "Select an image first to use it as a reference query."
-            outputs = render_all(session, ref_id)
-            return (*outputs, gr.update())
+            gr.Warning("Click an image first to use it as a reference.")
+            return (
+                session,
+                ref_id,
+                _status_markdown(session, gallery, model_id),
+                gr.update(),
+                gr.update(),
+            )
 
         img_path = gallery.get_image_path(img_id)
         with Image.open(img_path) as im:
@@ -282,21 +355,35 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
         session.status_message = (
             f"Loaded {img_id} as Reference Image. Adjust text/lambda and click Search."
         )
-        outputs = render_all(session, img_id)
-        return (*outputs, pil_img)
+        gr.Info(f"Loaded {img_id} as Reference Image.")
+        return (
+            session,
+            img_id,
+            _status_markdown(session, gallery, model_id),
+            f"Reference gallery ID: `{img_id}` (excluded in composed search)",
+            pil_img,
+        )
 
     def on_refine(session: SearchSession | None, ref_id: str | None):
         session = _ensure_session(session)
-        session.refine(gallery)
-        return render_all(session, ref_id)
+        had_pending = session.has_pending_judgments()
+        msg = session.refine(gallery)
+        if had_pending:
+            gr.Info(f"Refined to Round {session.round_num}.")
+        else:
+            gr.Warning(msg)
+        return render_full(session, ref_id)
 
     def on_reset(session: SearchSession | None, ref_id: str | None):
         session = _ensure_session(session)
         session.reset_feedback(gallery)
-        return render_all(session, ref_id)
+        gr.Info("Reset to original query (bookmarks preserved).")
+        return render_full(session, ref_id)
 
     def on_clear_ref():
         return None, None, "No gallery reference ID active (uploaded images are searched as-is)."
+
+    initial_session = SearchSession()
 
     with gr.Blocks(title="CS419 — Interactive Multimodal Image Search") as demo:
         session_state = gr.State(value=None)
@@ -329,14 +416,13 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                 )
                 with gr.Row():
                     search_btn = gr.Button("Search", variant="primary")
-                    refine_btn = gr.Button("Refine Search (Rocchio)", variant="secondary")
                     reset_btn = gr.Button("Reset Feedback")
 
             with gr.Column(scale=2):
                 ref_image_input = gr.Image(
                     label="Reference Image (optional)",
                     type="pil",
-                    height=200,
+                    height=180,
                 )
                 with gr.Row():
                     ref_badge_md = gr.Markdown(
@@ -345,7 +431,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                     clear_ref_btn = gr.Button("Clear Ref", size="sm")
 
         status_md = gr.Markdown(
-            _status_markdown(SearchSession(), gallery, model_id)
+            _status_markdown(initial_session, gallery, model_id)
         )
 
         with gr.Row():
@@ -381,24 +467,28 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                     )
 
             with gr.Column(scale=1):
-                gr.Markdown("### Selected Image Actions")
+                gr.Markdown("### Selected Image & Feedback")
                 selected_preview = gr.Image(
                     label="Selected Image",
                     interactive=False,
-                    height=240,
+                    height=220,
                 )
                 selected_info_md = gr.Markdown(
                     "_Click any image in Main Results, Exploration Panel, or Saved Collection to inspect and judge it._"
                 )
                 with gr.Row():
-                    rel_btn = gr.Button("Relevant (+)", variant="primary", size="sm")
-                    nonrel_btn = gr.Button("Non-Relevant (-)", variant="stop", size="sm")
+                    rel_btn = gr.Button("✅ Relevant (+)", variant="primary", size="sm")
+                    nonrel_btn = gr.Button("❌ Non-Relevant (-)", variant="stop", size="sm")
                 with gr.Row():
-                    undo_btn = gr.Button("Undo Judgment", size="sm")
-                    bookmark_btn = gr.Button("Toggle Bookmark", size="sm")
-                use_ref_btn = gr.Button("Use as Reference Image", size="sm")
+                    undo_btn = gr.Button("↩️ Undo", size="sm")
+                    bookmark_btn = gr.Button("⭐ Bookmark", size="sm")
+                use_ref_btn = gr.Button("🔍 Use as Reference Image", size="sm")
 
-        common_outputs = [
+                gr.Markdown("---")
+                feedback_queue_md = gr.Markdown(_feedback_queue_markdown(initial_session))
+                refine_btn = gr.Button("Refine Search (Rocchio)", variant="secondary")
+
+        full_outputs = [
             session_state,
             ref_id_state,
             status_md,
@@ -407,18 +497,41 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             bookmarks_gallery,
             selected_preview,
             selected_info_md,
+            feedback_queue_md,
+            refine_btn,
             ref_badge_md,
+        ]
+
+        select_outputs = [
+            session_state,
+            selected_preview,
+            selected_info_md,
+        ]
+
+        judge_outputs = [
+            session_state,
+            status_md,
+            selected_info_md,
+            feedback_queue_md,
+            refine_btn,
+        ]
+
+        bookmark_outputs = [
+            session_state,
+            status_md,
+            bookmarks_gallery,
+            selected_info_md,
         ]
 
         search_btn.click(
             fn=on_search,
             inputs=[text_input, ref_image_input, lambda_slider, session_state, ref_id_state],
-            outputs=common_outputs,
+            outputs=full_outputs,
         )
         text_input.submit(
             fn=on_search,
             inputs=[text_input, ref_image_input, lambda_slider, session_state, ref_id_state],
-            outputs=common_outputs,
+            outputs=full_outputs,
         )
 
         ref_image_input.upload(
@@ -439,55 +552,55 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
 
         main_gallery.select(
             fn=on_select_main,
-            inputs=[session_state, ref_id_state],
-            outputs=common_outputs,
+            inputs=[session_state],
+            outputs=select_outputs,
         )
         explore_gallery.select(
             fn=on_select_explore,
-            inputs=[session_state, ref_id_state],
-            outputs=common_outputs,
+            inputs=[session_state],
+            outputs=select_outputs,
         )
         bookmarks_gallery.select(
             fn=on_select_bookmark,
-            inputs=[session_state, ref_id_state],
-            outputs=common_outputs,
+            inputs=[session_state],
+            outputs=select_outputs,
         )
 
         rel_btn.click(
-            fn=lambda s, r: on_judge("relevant", s, r),
-            inputs=[session_state, ref_id_state],
-            outputs=common_outputs,
+            fn=lambda s: on_judge("relevant", s),
+            inputs=[session_state],
+            outputs=judge_outputs,
         )
         nonrel_btn.click(
-            fn=lambda s, r: on_judge("non_relevant", s, r),
-            inputs=[session_state, ref_id_state],
-            outputs=common_outputs,
+            fn=lambda s: on_judge("non_relevant", s),
+            inputs=[session_state],
+            outputs=judge_outputs,
         )
         undo_btn.click(
-            fn=lambda s, r: on_judge("undo", s, r),
-            inputs=[session_state, ref_id_state],
-            outputs=common_outputs,
+            fn=lambda s: on_judge("undo", s),
+            inputs=[session_state],
+            outputs=judge_outputs,
         )
         bookmark_btn.click(
             fn=on_toggle_bookmark,
-            inputs=[session_state, ref_id_state],
-            outputs=common_outputs,
+            inputs=[session_state],
+            outputs=bookmark_outputs,
         )
         use_ref_btn.click(
             fn=on_use_as_reference,
             inputs=[session_state, ref_id_state],
-            outputs=[*common_outputs, ref_image_input],
+            outputs=[session_state, ref_id_state, status_md, ref_badge_md, ref_image_input],
         )
 
         refine_btn.click(
             fn=on_refine,
             inputs=[session_state, ref_id_state],
-            outputs=common_outputs,
+            outputs=full_outputs,
         )
         reset_btn.click(
             fn=on_reset,
             inputs=[session_state, ref_id_state],
-            outputs=common_outputs,
+            outputs=full_outputs,
         )
 
     return demo
