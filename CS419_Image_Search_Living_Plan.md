@@ -1,17 +1,17 @@
-# CS419 — Interactive Multimodal Image Search
+# CS419 — Interactive Multimodal Image Search (`APCSearch Extended`)
 
-**Implementation brief · v1.5 · December 27, 2026**  
+**Implementation brief · v1.6 · December 28, 2026**  
 **Deadline:** December 31, 2026, 11:59 PM (Vietnam time)  
 **Owner:** Nguyễn Anh Khôi · 24125060
 
 ## 1. Goal and scope
 
-Build a training-free image search engine using pretrained CLIP and FAISS, with composed image–text queries and iterative relevance feedback. Prioritize a reliable, polished interactive application over research experiments.
+Build a training-free image search engine using pretrained **`JUNJIE99/MMRet-large`** (CLIP ViT-L/14 fine-tuned on MegaPairs) and exact **FAISS**, with composed image–text queries and iterative relevance feedback over **NLVR2** (`lmms-lab/NLVR2`). Prioritize a reliable, polished interactive application over research experiments.
 
 | Priority | Features |
 |---|---|
-| P0 — Core | Text, image and image + text search; adjustable modality balance; result browsing; relevant/non-relevant judgments; Rocchio refinement; reset; reproducible launch |
-| P1 — Distinguishing | MMR exploration panel; bookmark collection; reuse a result as a reference image |
+| P0 — Core | Text, image and image + text search; adjustable **Modality Balance** (`λ`) centered on `MMRet-large` native fusion; result browsing; relevant/not-relevant judgments; Rocchio refinement; reset; reproducible launch |
+| P1 — Distinguishing | **Broader Matches** MMR exploration drawer; Saved Collection bookmarks; reuse any result/bookmark as a reference image; fullscreen Zoom viewer |
 | P2 — Optional | Sketch and sketch + text search; one small quantitative evaluation if time permits |
 | Out of scope | Video retrieval, model training, VLM/cross-encoder reranking, accounts and databases |
 
@@ -51,19 +51,21 @@ CS419-ImageSearch/
 │   ├── retrieval.py
 │   ├── feedback.py
 │   ├── session.py
+│   ├── build_cache.py
+│   ├── icons/          # monochrome SVG icons
 │   └── app.py
 ├── scripts/
-│   └── dev.sh         # CLI wrapper (or Python equivalent)
+│   ├── dev.sh          # Colab CLI dev wrapper
+│   └── package.py      # submission ZIP builder
 ├── tests/
-├── data/              # downloaded/located automatically
-│   ├── val2017/
-│   └── annotations/   # optional for evaluation
+├── data/               # downloaded/extracted automatically (gitignored, excluded from ZIP)
+│   └── nlvr2/          # 6,720 unique deduplicated NLVR2 photographs
 ├── cache/
 │   ├── embeddings.npy
 │   ├── gallery.index
 │   ├── metadata.json
 │   └── manifest.json
-└── PLAN.md
+└── CS419_Image_Search_Living_Plan.md
 ```
 
 The `data/` and `cache/` directories may live within the project layout but should normally be ignored by Git. Include the validated cache in the final submission ZIP. Keep model weights, downloaded dataset, temporary files, environment files and credentials out of version control.
@@ -72,14 +74,14 @@ The `data/` and `cache/` directories may live within the project layout but shou
 
 | Component | Choice |
 |---|---|
-| Dataset | COCO val2017, 5,000 images |
-| Encoder | CLIP ViT-L/14; ViT-B/16 fallback if needed |
-| Libraries | PyTorch, Transformers or OpenCLIP (choose one), NumPy, FAISS CPU, Gradio |
-| Index | Exact FAISS IndexFlatIP over normalized float32 vectors |
+| Dataset | NLVR2 (`lmms-lab/NLVR2` balanced `dev`, `test_public`, `test_unseen` splits; 6,720 unique paired/clustered real-world photographs; Suhr et al., ACL 2019; non-commercial academic use, raw images never redistributed) |
+| Encoder | `JUNJIE99/MMRet-large` (CLIP ViT-L/14 architecture trained on MegaPairs for multimodal & composed retrieval; loaded natively via `transformers.CLIPModel` with zero `trust_remote_code`) |
+| Libraries | PyTorch, Transformers, HuggingFace Hub, PyArrow, NumPy, FAISS CPU, Gradio |
+| Index | Exact FAISS `IndexFlatIP` over L2-normalized `float32` 768-D vectors |
 | Similarity | Cosine similarity via inner product |
-| Composition | Weighted embedding fusion |
-| Feedback | Rocchio |
-| Exploration | Maximal Marginal Relevance (MMR) |
+| Composition | Raw-norm weighted embedding fusion (`norm((1 - λ) · i_raw + λ · t_raw)`, matching `MMRet-large` native `encode_multimodal` at `λ = 0.50`) |
+| Feedback | Cumulative Rocchio anchored on `q0` |
+| Exploration | Maximal Marginal Relevance (MMR, `η = 0.7`) over ranks 41–120 |
 | Training / reranking | None |
 
 ### Gallery preprocessing
@@ -112,23 +114,23 @@ No new gallery inference or additional VLM is required for a feedback round.
 
 ### Multimodal search (P0)
 
-Independently normalize text embedding `t` and image embedding `i`.
+For single-modality queries, encode and L2-normalize (`normalize=True`). For composed image + text queries, preserve `MMRet-large`'s raw projected feature vectors (`normalize=False`) before blending so the model's learned prompt-dependent norm balance (`||t_raw||` vs `||i_raw||`) is honored, then L2-normalize the fused vector:
 
 ```text
 Text only:     q0 = norm(t)
 Image only:    q0 = norm(i)
-Image + text:  q0 = norm((1-lambda)*i + lambda*t)
+Image + text:  q0 = norm((1 - lambda) * i_raw + lambda * t_raw)
 ```
 
-- Slider: lambda 0 = image only, 1 = text only; default 0.5.
-- Disable/ignore weighting when only one modality is supplied.
-- Preserve the original q0 for feedback.
-- Exclude the exact reference image from composed-query results when it is part of the gallery.
-- Present composition as visual similarity plus textual guidance, not guaranteed relative editing or instance preservation.
+- Slider (**Modality Balance**): `lambda = 0.0` = image only, `lambda = 0.5` (default balance) = exact `MMRet-large` native `encode_multimodal(image, text)` (`norm(i_raw + t_raw)`), `lambda = 1.0` = text only.
+- Ignore `lambda` when only one modality is supplied.
+- Preserve the original `q0` for Rocchio feedback.
+- Exclude the exact reference image from composed-query results when it is part of the gallery (and re-encode the gallery reference image with `normalize=False` for composed queries so its raw norm matches `MMRet-large`).
+- Present composition as visual similarity plus textual guidance, not guaranteed pixel-level editing or strict instance preservation.
 
 ### Relevance feedback (P0)
 
-Store one judgment per image ID: relevant, non-relevant or unjudged. Support changing or undoing judgments.
+Store one judgment per image ID: relevant, non-relevant or unjudged. Support changing or removing judgments.
 
 ```text
 q_next = norm(alpha*q0 + beta*mean(positive_vectors)
@@ -138,61 +140,59 @@ alpha = 1.0, beta = 0.75, gamma = 0.15
 ```
 
 - Use cumulative positive and negative centroids; skip an empty centroid term.
-- Anchor every update on original q0, not the previous query; do not clip negative embedding dimensions.
-- If normalization is degenerate, fall back to q0. No new judgments must not cause drift.
-- Search FAISS after each update. Exclude all judged IDs from subsequent candidates in both panels; retrieve enough candidates to fill them (searching all 5,000 is acceptable).
-- Reset restores original q0 and clears labels; a new query begins a new feedback session.
+- Anchor every update on original `q0`, not the previous query; do not clip negative embedding dimensions.
+- If normalization is degenerate, fall back to `q0`. No new judgments must not cause drift.
+- Search FAISS after each update. Exclude all judged IDs from subsequent candidates in both panels; retrieve enough candidates to fill them (searching all 6,720 images is exact and instantaneous).
+- Reset restores original `q0` and clears labels; a new query begins a new feedback session.
 - Keep bookmarks independent of judgments.
 
-### Exploratory feedback (P1)
+### Exploratory feedback — Broader Matches (P1)
 
-- Main panel: top 10 eligible results ranked by cosine similarity.
-- Exploration panel: select up to 6 diverse candidates from eligible ranks 11–60.
-- Apply MMR with relevance weight eta = 0.7:
+- Main panel: top 35 eligible results (`5×7` grid) ranked by cosine similarity.
+- Exploration drawer (**Broader Matches**): select an initial batch of 6 diverse candidates from eligible ranks 41–120 via MMR (`eta = 0.7`), with **Load 6 More** pagination across the remaining pool:
 
 ```text
 score(x) = eta*cos(q,x) - (1-eta)*max_{y in S} cos(x,y)
 ```
 
-Choose the first candidate by query similarity when S is empty. Use deterministic tie-breaking. Both panes support judgments; no duplicates or judged items in either pane. Return fewer results when exhausted.
+Choose the first candidate by query similarity when S is empty. Use deterministic tie-breaking. One-click Relevant selection inside the drawer saves feedback into the active session (applied when the user clicks Apply Refinement or Save Feedback); no duplicates or judged items in either pane. Return fewer results when exhausted.
 
 MMR only selects exploratory candidates; it does not rerank the main results. This implements an exploration/exploitation design inspired by the RF lecture, not SVM-Active itself.
 
 ### Saved collection (P1)
 
-Bookmark/unbookmark images, view the collection, and reuse a saved image as a new reference query. Preserve saved images across query resets within the same session. Cross-session persistence and collection exports are optional.
+Bookmark/unbookmark images, view the collection, and reuse a saved image as a new reference query (defaults to `Image` mode). Preserve saved images across query resets within the same session. Cross-session persistence and collection exports are optional.
 
 ### Sketch (P2)
 
-Only add if core features work. Encode a raster sketch through CLIP's image encoder and optionally fuse with text. Treat it as category-level exploratory SBIR; plain CLIP may struggle with the sketch–photo domain gap.
+Only add if core features work. Encode a raster sketch through the image encoder and optionally fuse with text. Treat it as category-level exploratory SBIR; plain dual-encoders may struggle with the sketch–photo domain gap.
 
 ## 6. Interface
 
-Build a clean Gradio application with:
+Editorial monochrome Gradio 6 application (**`APCSearch Extended`**, browser tab title **`Visual Search -- 24125060`**, zero emojis, custom monochrome SVG icons in `src/icons/`):
 
-- Text input, reference image upload/selection and modality slider.
-- Search action, query/feedback status and round indicator.
-- Main results gallery and optional collapsible exploration gallery.
-- Relevant, non-relevant, undo and bookmark actions for selected images.
-- Refine, reset and saved-collection controls.
-- Clear loading, empty and error states.
-
-Keep query state, judgments and bookmarks isolated per user session. Reuse the query image rather than requiring repeated uploads. Use a selected-image action panel if inline gallery controls are difficult to implement; avoid overengineering the frontend.
+- Google-style centered search stage with `Text | Image | Image + Text` segmented mode pills, single-row query bar, centered Reference Image upload with client-side 640px JPEG **Paste** button and conditional **Clear** button, and **Modality Balance** slider in composed mode.
+- Auto-collapsing 1-line compact reference summary bar after Image/Composed searches (with **Change Image** / **Edit Image & Balance** toggle to re-expand).
+- Instant `5×2` shimmer skeleton loading feedback on Search / Apply Refinement / Reset.
+- Unified results toolbar swapping into a sticky **Refine Results** bar (which locks/dims the search bar while refining).
+- Frozen floating bottom **Inspector** dock with left-aligned metadata (`Similarity to your search`), Thumbs Up / Thumbs Down (in Refine Mode), Bookmark toggle, fullscreen **Zoom** lightbox viewer, **Use as Reference**, and zero-reload colored outlines on rated grid thumbnails (green Relevant, red Not Relevant).
+- Fixed right slide-in **Broader Matches** overlay drawer locking background scroll, sticky header & **Save Feedback** footer, one-click Relevant selection, and **Load 6 More** browsing through ranks 41–120.
+- Strict per-user `gr.State` isolation across sessions.
 
 ## 7. Validation and packaging
 
 ### Acceptance checks
 
 - [x] CLI wrapper synchronizes the current source and returns remote logs, or Git-pull fallback works. (`scripts/dev.sh` verified on Colab T4 session `cs419-dev`: atomic fresh-snapshot sync, hash-based pip install, streaming pytest/encoding logs, Gradio process restart & public URL capture.)
-- [x] Cached gallery loads across runtime restarts without full re-encoding; mismatched cache is handled. (Verified via `tests/test_cache.py` and 5,000-image `tests/test_e2e_real_gallery.py` `loaded_cache` reload + index-only rebuild.)
-- [x] Text, image and composed retrieval work; lambda endpoints match the corresponding single-modality search. (Verified via `tests/test_retrieval.py` and `tests/test_e2e_real_gallery.py`.)
+- [x] Cached gallery loads across runtime restarts without full re-encoding; mismatched cache is handled. (Verified via `tests/test_cache.py` and 6,720-image NLVR2 `tests/test_e2e_real_gallery.py` `loaded_cache` reload + index-only rebuild.)
+- [x] Text, image and composed retrieval work; lambda endpoints match the corresponding single-modality search, and `lambda = 0.50` matches native `MMRet-large` `encode_multimodal` bit-for-bit. (Verified via `tests/test_retrieval.py` and `tests/test_e2e_real_gallery.py`.)
 - [x] Invalid/empty input is handled. (Verified via `tests/test_retrieval.py`, `tests/test_feedback.py`, and UI validation in `src/app.py`.)
 - [x] Positive-only, negative-only and mixed feedback work; reset/undo do not leave stale judgments. (Verified via `tests/test_feedback.py` and `tests/test_session.py`.)
 - [x] Judged items are excluded; main and exploration panels are disjoint. (Verified via `tests/test_session.py` and `tests/test_e2e_real_gallery.py`.)
 - [x] Bookmarks survive query resets and remain independent from judgments. (Verified via `tests/test_session.py` and `tests/test_e2e_real_gallery.py`.)
 - [x] Session state is isolated. (Per-user `gr.State(value=None)` with lazy `SearchSession` initialization, verified via `tests/test_session.py`.)
 - [ ] A few real queries demonstrate the UI and retrieval quality, including a realistic limitation. (Live Gradio app verified on Colab T4; user manual walkthrough & video recording remaining.)
-- [ ] The submitted ZIP runs in a clean Colab runtime without private development dependencies. (`24125060.zip` built and structure-verified at 25.8 MB; clean-runtime notebook smoke test remaining before final submission.)
+- [ ] The submitted ZIP runs in a clean Colab runtime without private development dependencies. (`scripts/package.py` verified via `tests/test_package.py`; repack `24125060.zip` with the new NLVR2 + `MMRet-large` cache and run clean-runtime `main.ipynb` smoke test before final submission.)
 
 Quantitative evaluation is optional: if time permits, do one small comparison of initial vs refined residual P@10 or text-only/image-only/fused P@5. Exclude judged items in residual evaluation and report the real results.
 
@@ -209,18 +209,21 @@ Document this workflow in README and test the exact final ZIP from a fresh runti
 | Date | Target | Status |
 |---|---|---|
 | Dec 27 | Remote execution and source sync; small model test; gallery cache; basic retrieval | Done |
-| Dec 28 | Composition, Rocchio, Gradio search UI | Done (ahead of schedule on Dec 27) |
-| Dec 29 | Exploration, saved collection, testing and polish; sketch only if stable | Core P1 & 17/17 tests done; optional sketch/polish open |
-| Dec 30 | Manual validation, clean-runtime packaging, video demo | Packaging built (`24125060.zip`); clean-runtime test & video demo next |
-| Dec 31 | Final README, report/slides and submission | `README.md` & `main.ipynb` drafted; report/slides & final submission next |
+| Dec 28 | Composition, Rocchio, Gradio search UI; migrated to `MMRet-large` + NLVR2 + raw-norm fusion | Done |
+| Dec 29 | Exploration, saved collection, testing and polish; sketch only if stable | Core P1, UI polish & 17/17 tests done; optional sketch/eval open |
+| Dec 30 | Manual validation, clean-runtime packaging, video demo | Ready to repack `24125060.zip`, run clean-runtime `main.ipynb` test & record demo |
+| Dec 31 | Final README, report/slides and submission | `README.md` & `main.ipynb` updated; report/slides & final submission next |
 
 Drop optional experiments and sketch first if behind. Keep the plan updated with actual decisions, test results and completed milestones.
 
-**Implementation log (Dec 27, 2026):**
-- **Stack frozen:** `transformers` (`openai/clip-vit-large-patch14`, 768-D L2-normalized float32 embeddings, fp16 autocast on CUDA), `faiss-cpu` (`IndexFlatIP`), `gradio` (tested on Colab Python 3.13.18, PyTorch 2.14.1+cu130, Transformers 5.24.1, Gradio 6.33.1, Tesla T4 GPU).
-- **Subset & full gallery encoding:** 150-image subset check completed in 10.3s; full 5,000-image COCO `val2017` gallery encoded in 96.1s and validated cache pulled locally (`cache/`, ~30 MB uncompressed, 25.8 MB zipped with source in `24125060.zip`).
+**Implementation log (Dec 27–28, 2026):**
+- **Initial baseline (Dec 27):** Built full pipeline, `scripts/dev.sh`, `scripts/package.py`, `main.ipynb`, and `APCSearch Extended` Gradio 6 UI on `openai/clip-vit-large-patch14` + COCO `val2017` (5,000 images); iterated extensively on light/dark UX, floating Inspector, Zoom lightbox, Broader Matches drawer, shimmer skeletons, and client-side clipboard paste.
+- **Model & dataset upgrade (Dec 28):**
+  - Switched encoder to **`JUNJIE99/MMRet-large`** (CLIP ViT-L/14 trained on MegaPairs, 855 MB fp16 safetensors, 768-D). Verified 100% native loading via `transformers.CLIPModel.from_pretrained("JUNJIE99/MMRet-large")` with zero missing/unexpected keys and no `trust_remote_code` (which avoids a `transformers 5.24.1` `position_ids` CUDA bug in the HF custom script).
+  - Switched gallery dataset to **`lmms-lab/NLVR2`** (4 pinned balanced Parquet files, ~680 MB total, ungated), extracting **6,720 unique deduplicated real-world photographs** (0 unreadable) into `data/nlvr2/` for stronger visual-cluster diversity in composed image retrieval and relevance feedback. Encoded all 6,720 images in 173.7 s on Colab T4 and pulled validated `cache/` locally.
+  - Upgraded composed query fusion to **`norm((1 - λ) · i_raw + λ · t_raw)`** (using raw unnormalized `MMRet-large` features where `||i_raw|| ≈ 1.25` and `||t_raw|| ≈ 4.4–13.7`), so `λ = 0.5` reproduces `MMRet-large`'s native `encode_multimodal` bit-for-bit and the **Modality Balance** slider smoothly adjusts around `MMRet`'s learned balance.
 - **Fixes discovered on Colab:**
   - macOS `colab` CLI needed `SSL_CERT_FILE=/etc/ssl/cert.pem` (auto-set in `scripts/dev.sh`).
   - `transformers` 5.x `SizeDict` normalized to plain JSON dict with `None` keys stripped for cross-version manifest compatibility.
   - Gradio 6 `gr.State` initialized with `value=None` + lazy `SearchSession()` instantiation to avoid dataclass-type `asdict()` errors.
-- **Verification:** 17/17 pytest tests pass on Colab (unit tests + 5,000-image real-gallery E2E test + Gradio `build_demo`), and live Gradio app launched cleanly via `./scripts/dev.sh launch`.
+- **Verification:** 17/17 pytest tests pass on Colab (unit tests + 6,720-image NLVR2 `MMRet-large` real-gallery E2E test verifying native `lam=0.50` fusion + Gradio `build_demo`), and live Gradio app launched cleanly via `./scripts/dev.sh launch`.

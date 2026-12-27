@@ -38,26 +38,36 @@ def fuse_query(
     image_vec: np.ndarray | None = None,
     lam: float = RETRIEVAL_CONFIG.default_lambda,
     eps: float = RETRIEVAL_CONFIG.norm_eps,
+    preserve_raw_norms: bool = True,
 ) -> np.ndarray:
-    """Fuse normalized text and/or image embeddings into a single unit-norm float32 query.
+    """Fuse text and/or image embeddings into a single unit-norm float32 query.
 
     - Text only:     q0 = norm(t)  (lam ignored)
     - Image only:    q0 = norm(i)  (lam ignored)
-    - Image + text:  q0 = norm((1 - lam) * i + lam * t)
-      where lam = 0.0 -> image only, lam = 1.0 -> text only.
+    - Image + text:
+      - When preserve_raw_norms=True (default, matching MMRet-large):
+        q0 = norm((1 - lam) * i_raw + lam * t_raw)
+        so lam = 0.0 -> pure image, lam = 0.5 -> exact MMRet native norm(i_raw + t_raw),
+        and lam = 1.0 -> pure text.
+      - When preserve_raw_norms=False:
+        q0 = norm((1 - lam) * norm(i) + lam * norm(t)).
     """
     if text_vec is None and image_vec is None:
         raise ValueError("Provide at least a text query or a reference image.")
 
+    t_raw = None
     t_norm = None
     if text_vec is not None:
-        t_norm = l2_normalize(text_vec, eps=eps)
+        t_raw = np.asarray(text_vec, dtype=np.float64).reshape(-1)
+        t_norm = l2_normalize(t_raw, eps=eps)
         if t_norm is None:
             raise ValueError("Text embedding is empty, non-finite, or zero-norm.")
 
+    i_raw = None
     i_norm = None
     if image_vec is not None:
-        i_norm = l2_normalize(image_vec, eps=eps)
+        i_raw = np.asarray(image_vec, dtype=np.float64).reshape(-1)
+        i_norm = l2_normalize(i_raw, eps=eps)
         if i_norm is None:
             raise ValueError("Image embedding is empty, non-finite, or zero-norm.")
 
@@ -67,6 +77,7 @@ def fuse_query(
         return i_norm
 
     assert t_norm is not None and i_norm is not None
+    assert t_raw is not None and i_raw is not None
     if t_norm.shape != i_norm.shape:
         raise ValueError(
             f"Text embedding shape {t_norm.shape} != image embedding shape {i_norm.shape}"
@@ -81,7 +92,10 @@ def fuse_query(
     if lam_f == 1.0:
         return t_norm.copy()
 
-    fused = (1.0 - lam_f) * i_norm.astype(np.float64) + lam_f * t_norm.astype(np.float64)
+    if preserve_raw_norms:
+        fused = (1.0 - lam_f) * i_raw + lam_f * t_raw
+    else:
+        fused = (1.0 - lam_f) * i_norm.astype(np.float64) + lam_f * t_norm.astype(np.float64)
     normed = l2_normalize(fused, eps=eps)
     if normed is None:
         # Degenerate cancellation (e.g. exact opposite vectors at lam=0.5)
@@ -502,7 +516,7 @@ class GalleryIndex:
 
         if not gallery_items:
             raise FileNotFoundError(
-                f"No gallery images found under {data_dir / 'val2017'}. Download COCO val2017 first."
+                f"No gallery images found under {data_dir}. Download the gallery dataset first."
             )
 
         print(

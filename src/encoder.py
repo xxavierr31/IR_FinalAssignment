@@ -103,8 +103,13 @@ class CLIPEncoder:
             "max_text_length": int(getattr(tok, "model_max_length", 77)),
         }
 
-    def encode_text(self, text: str) -> np.ndarray:
-        """Encode a text query into an L2-normalized float32 vector (D,)."""
+    def encode_text(self, text: str, normalize: bool = True) -> np.ndarray:
+        """Encode a text query into a float32 vector (D,).
+
+        When normalize=True (default), returns an L2-normalized unit vector.
+        When normalize=False, returns the raw projected feature vector so
+        MMRet-large's learned modality norms are preserved for composed fusion.
+        """
         import torch
 
         if not isinstance(text, str) or not text.strip():
@@ -125,10 +130,17 @@ class CLIPEncoder:
         normed = l2_normalize(vec)
         if normed is None:
             raise RuntimeError("Encoded text vector has degenerate norm.")
-        return normed
+        if normalize:
+            return normed
+        return np.ascontiguousarray(vec, dtype=np.float32)
 
-    def encode_image(self, image: Image.Image | str | Path) -> np.ndarray:
-        """Encode a single PIL image or file path into an L2-normalized float32 vector (D,)."""
+    def encode_image(self, image: Image.Image | str | Path, normalize: bool = True) -> np.ndarray:
+        """Encode a single PIL image or file path into a float32 vector (D,).
+
+        When normalize=True (default), returns an L2-normalized unit vector.
+        When normalize=False, returns the raw projected feature vector for
+        MMRet-large native composed fusion.
+        """
         if isinstance(image, (str, Path)):
             with Image.open(image) as img:
                 pil_img = img.convert("RGB")
@@ -137,10 +149,10 @@ class CLIPEncoder:
         else:
             raise TypeError(f"Expected PIL.Image.Image or path, got {type(image)!r}")
 
-        batch = self._encode_pil_batch([pil_img])
+        batch = self._encode_pil_batch([pil_img], normalize=normalize)
         return batch[0]
 
-    def _encode_pil_batch(self, images: Sequence[Image.Image]) -> np.ndarray:
+    def _encode_pil_batch(self, images: Sequence[Image.Image], normalize: bool = True) -> np.ndarray:
         import torch
 
         inputs = self.processor(images=list(images), return_tensors="pt")
@@ -157,7 +169,9 @@ class CLIPEncoder:
         norms = np.linalg.norm(arr.astype(np.float64), axis=1, keepdims=True)
         if np.any(norms <= 1e-12) or not np.all(np.isfinite(arr)):
             raise RuntimeError("Encountered degenerate or non-finite image embedding.")
-        return np.ascontiguousarray((arr / norms).astype(np.float32))
+        if normalize:
+            return np.ascontiguousarray((arr / norms).astype(np.float32))
+        return np.ascontiguousarray(arr, dtype=np.float32)
 
     def encode_images_batch(
         self,

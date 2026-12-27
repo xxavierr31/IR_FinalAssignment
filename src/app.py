@@ -25,15 +25,15 @@ import gradio as gr
 from PIL import Image
 
 from config import (
-    COCO_VAL2017_EXPECTED_COUNT,
     MODEL_CONFIG,
+    NLVR2_EXPECTED_MIN_COUNT,
     PROJECT_ROOT,
     RETRIEVAL_CONFIG,
     get_asset_root,
     get_cache_dir,
     get_data_dir,
 )
-from src.dataset import ensure_coco_val2017
+from src.dataset import ensure_gallery_dataset
 from src.encoder import CLIPEncoder
 from src.retrieval import GalleryIndex, SearchResult
 from src.session import SearchSession
@@ -485,11 +485,12 @@ input[type="text"]:focus,
   white-space: nowrap !important;
 }
 
-/* Centered image upload box — clean, zero overlaps */
+/* Centered image upload box — clean, spacious, zero overlaps */
 .cs-upload-stage {
-  max-width: 500px !important;
-  margin: 14px auto 0 auto !important;
-  padding: 16px !important;
+  max-width: 560px !important;
+  margin: 16px auto 0 auto !important;
+  padding: 20px 22px !important;
+  gap: 14px !important;
   border-radius: 14px !important;
   border: 1px solid #e5e7eb !important;
   background: #ffffff !important;
@@ -499,31 +500,70 @@ input[type="text"]:focus,
   background: #111827 !important;
   border-color: #374151 !important;
 }
+.cs-upload-stage .image-container,
+.cs-upload-stage .upload-container {
+  padding: 12px !important;
+}
+.cs-upload-stage .upload-container button,
+.cs-upload-stage .upload-container .wrap {
+  font-size: 0.82rem !important;
+  line-height: 1.85 !important;
+  gap: 4px !important;
+}
+.cs-upload-stage .upload-container span {
+  font-size: 0.82rem !important;
+  line-height: 1.85 !important;
+}
+.cs-upload-stage .upload-container .or {
+  margin: 2px 0 !important;
+}
+.cs-upload-stage .upload-container svg {
+  width: 24px !important;
+  height: 24px !important;
+  margin-bottom: 8px !important;
+}
+.cs-upload-stage label > span,
+.cs-upload-stage .label-wrap span {
+  font-size: 0.80rem !important;
+}
+.cs-upload-stage .info {
+  font-size: 0.75rem !important;
+  line-height: 1.4 !important;
+}
 .cs-upload-footer {
+  display: flex !important;
+  flex-direction: column !important;
   align-items: center !important;
-  justify-content: space-between !important;
-  flex-wrap: nowrap !important;
-  gap: 10px !important;
-  margin-top: 8px !important;
+  gap: 6px !important;
+  margin-top: -6px !important;
 }
-.cs-upload-footer > *:first-child {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-}
-.cs-upload-footer > *:last-child {
+.cs-upload-footer > * {
+  width: 100% !important;
   flex: 0 0 auto !important;
   min-width: 0 !important;
+}
+.cs-upload-actions {
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+.cs-upload-actions > * {
+  flex: 0 0 auto !important;
   width: auto !important;
+  min-width: 0 !important;
 }
 .cs-upload-note {
-  font-size: 0.80rem;
+  font-size: 0.76rem;
   color: #6b7280;
-  line-height: 1.4;
+  line-height: 1.45;
+  text-align: center;
 }
 .cs-img-search-wrap {
   display: flex !important;
   justify-content: center !important;
-  margin-top: 12px !important;
+  margin-top: 10px !important;
 }
 .cs-img-search-wrap button {
   border-radius: 999px !important;
@@ -1109,13 +1149,13 @@ class SearchEngineService:
         self.gallery = gallery
         self._encode_lock = threading.Lock()
 
-    def encode_text(self, text: str):
+    def encode_text(self, text: str, normalize: bool = True):
         with self._encode_lock:
-            return self.encoder.encode_text(text)
+            return self.encoder.encode_text(text, normalize=normalize)
 
-    def encode_image(self, image: Image.Image | str | Path):
+    def encode_image(self, image: Image.Image | str | Path, normalize: bool = True):
         with self._encode_lock:
-            return self.encoder.encode_image(image)
+            return self.encoder.encode_image(image, normalize=normalize)
 
 
 def _icon(name: str) -> str:
@@ -1335,9 +1375,14 @@ def _compact_query_summary_html(
     return f'<div class="cs-compact-summary">{thumb_html}<span>{detail}</span></div>'
 
 
-def _ref_status_html(ref_id: str | None, has_image: bool) -> str:
+def _ref_status_html(ref_id: str | None, has_image: bool, mode: str = MODE_IMAGE) -> str:
     if ref_id:
-        return f'<div class="cs-upload-note">Using gallery image <b>{html.escape(ref_id)}</b> as reference (switch to Image + Text to add text guidance)</div>'
+        if mode == MODE_COMPOSED:
+            return f'<div class="cs-upload-note">Using gallery image <b>{html.escape(ref_id)}</b> as reference</div>'
+        return (
+            f'<div class="cs-upload-note">Using gallery image <b>{html.escape(ref_id)}</b> as reference'
+            f'<br>(switch to Image + Text to add text guidance)</div>'
+        )
     if has_image:
         return '<div class="cs-upload-note">Reference image ready</div>'
     return '<div class="cs-upload-note">Upload a photo or select "Use as Reference" on any result</div>'
@@ -1552,15 +1597,33 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             return _render_search_results(session, ref_id, refine_mode, help_open)
 
         try:
-            text_vec = service.encode_text(text_clean) if (use_text and text_clean) else None
+            is_composed = bool(use_text and text_clean and use_img and ref_image)
+            text_vec = None
             image_vec = None
             active_ref_id = None
-            if use_img and ref_image:
+            if is_composed:
+                # Preserve MMRet-large's learned raw feature norms so lam=0.50
+                # matches MMRet's native encode_multimodal(image, text) exactly.
+                text_vec = service.encode_text(text_clean, normalize=False)
                 if ref_id and gallery.has_image(ref_id):
-                    image_vec = gallery.get_vector(ref_id)
                     active_ref_id = ref_id
+                    image_vec = service.encode_image(
+                        gallery.get_image_path(ref_id), normalize=False
+                    )
                 else:
-                    image_vec = service.encode_image(ref_image)
+                    image_vec = service.encode_image(ref_image, normalize=False)
+            else:
+                text_vec = (
+                    service.encode_text(text_clean, normalize=True)
+                    if (use_text and text_clean)
+                    else None
+                )
+                if use_img and ref_image:
+                    if ref_id and gallery.has_image(ref_id):
+                        image_vec = gallery.get_vector(ref_id)
+                        active_ref_id = ref_id
+                    else:
+                        image_vec = service.encode_image(ref_image, normalize=True)
 
             session.start_query(
                 gallery=gallery,
@@ -1899,7 +1962,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
         gr.HTML(
             f'<div class="cs-brand">'
             f'<div class="cs-brand-title">APCSearch Extended</div>'
-            f'<div class="cs-brand-sub">{len(gallery):,} COCO photographs · CLIP ViT-L/14</div>'
+            f'<div class="cs-brand-sub">{len(gallery):,} NLVR2 photographs · MMRet-large</div>'
             f"</div>"
         )
 
@@ -1940,11 +2003,11 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                             height=220,
                             sources=["upload"],
                         )
-                        with gr.Row(elem_classes=["cs-upload-footer"], equal_height=False):
-                            ref_status_html = gr.HTML(_ref_status_html(None, False))
-                            with gr.Row(elem_classes=["cs-btn-row"], equal_height=False):
+                        with gr.Column(elem_classes=["cs-upload-footer"]):
+                            ref_status_html = gr.HTML(_ref_status_html(None, False), container=False)
+                            with gr.Row(elem_classes=["cs-upload-actions"], equal_height=False):
                                 paste_btn = gr.Button(
-                                    "Paste",
+                                    "Paste from clipboard",
                                     variant="secondary",
                                     icon=_icon("clipboard"),
                                     size="sm",
@@ -1971,8 +2034,8 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                             maximum=1.0,
                             value=RETRIEVAL_CONFIG.default_lambda,
                             step=0.05,
-                            label="Modality Balance (0 = Image only, 1 = Text only)",
-                            info="Blends visual similarity with textual guidance.",
+                            label="Modality Balance (0 = Image, 1 = Text only)",
+                            info="Controls how strongly the text modifies the reference image. 0.5 is the default balance.",
                             visible=False,
                         )
 
@@ -2099,7 +2162,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
 
                 # Full-width main results grid (never squished by the Help overlay)
                 initial_empty_html = gr.HTML(
-                    '<div class="cs-empty">Search 5,000 COCO photographs by text, reference image, or both.</div>'
+                    f'<div class="cs-empty">Search {len(gallery):,} NLVR2 photographs by text, reference image, or both.</div>'
                 )
                 loading_skeleton_html = gr.HTML(
                     '<div class="cs-skeleton-grid">'
@@ -2240,9 +2303,31 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             lambda_slider,
             compact_query_bar,
         ]
-        mode_text_btn.click(fn=lambda: _mode_ui_updates(MODE_TEXT), outputs=mode_outputs, show_progress="hidden")
-        mode_image_btn.click(fn=lambda: _mode_ui_updates(MODE_IMAGE), outputs=mode_outputs, show_progress="hidden")
-        mode_comp_btn.click(fn=lambda: _mode_ui_updates(MODE_COMPOSED), outputs=mode_outputs, show_progress="hidden")
+        def _on_mode_switch(target_mode: str, ref_id: str | None, ref_image: str | None):
+            return (
+                *_mode_ui_updates(target_mode),
+                _ref_status_html(ref_id, bool(ref_image), mode=target_mode),
+            )
+
+        mode_switch_outputs = [*mode_outputs, ref_status_html]
+        mode_text_btn.click(
+            fn=lambda r_id, r_img: _on_mode_switch(MODE_TEXT, r_id, r_img),
+            inputs=[ref_id_state, ref_image_input],
+            outputs=mode_switch_outputs,
+            show_progress="hidden",
+        )
+        mode_image_btn.click(
+            fn=lambda r_id, r_img: _on_mode_switch(MODE_IMAGE, r_id, r_img),
+            inputs=[ref_id_state, ref_image_input],
+            outputs=mode_switch_outputs,
+            show_progress="hidden",
+        )
+        mode_comp_btn.click(
+            fn=lambda r_id, r_img: _on_mode_switch(MODE_COMPOSED, r_id, r_img),
+            inputs=[ref_id_state, ref_image_input],
+            outputs=mode_switch_outputs,
+            show_progress="hidden",
+        )
 
         expand_query_btn.click(
             fn=on_expand_query,
@@ -2617,7 +2702,7 @@ def create_service(
     data_dir = get_data_dir(root)
     cache_dir = get_cache_dir(root)
 
-    ensure_coco_val2017(data_dir, expected_count=COCO_VAL2017_EXPECTED_COUNT)
+    ensure_gallery_dataset(data_dir, expected_min_count=NLVR2_EXPECTED_MIN_COUNT)
     encoder = CLIPEncoder(model_id=model_id)
     gallery, status = GalleryIndex.load_or_build(
         cache_dir=cache_dir,

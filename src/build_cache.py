@@ -1,4 +1,4 @@
-"""CLI entry point to download COCO val2017, encode gallery with CLIP, and validate cache."""
+"""CLI entry point to download NLVR2 gallery images, encode with MMRet-large, and validate cache."""
 
 from __future__ import annotations
 
@@ -6,19 +6,19 @@ import argparse
 import time
 
 from config import (
-    COCO_VAL2017_EXPECTED_COUNT,
     MODEL_CONFIG,
+    NLVR2_EXPECTED_MIN_COUNT,
     get_asset_root,
     get_cache_dir,
     get_data_dir,
 )
-from src.dataset import ensure_coco_val2017
+from src.dataset import ensure_gallery_dataset
 from src.encoder import CLIPEncoder
 from src.retrieval import GalleryIndex
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build or validate COCO val2017 CLIP/FAISS cache.")
+    parser = argparse.ArgumentParser(description="Build or validate NLVR2 MMRet-large/FAISS cache.")
     parser.add_argument(
         "--subset",
         type=int,
@@ -29,7 +29,7 @@ def main() -> int:
         "--model-id",
         type=str,
         default=MODEL_CONFIG.model_id,
-        help=f"HuggingFace CLIP model ID (default: {MODEL_CONFIG.model_id}).",
+        help=f"HuggingFace CLIP/MMRet model ID (default: {MODEL_CONFIG.model_id}).",
     )
     parser.add_argument(
         "--batch-size",
@@ -40,7 +40,7 @@ def main() -> int:
     parser.add_argument(
         "--smoke-query",
         type=str,
-        default="a dog playing on the beach",
+        default="two dogs playing on grass",
         help="Run a quick text query smoke test after building/loading.",
     )
     parser.add_argument(
@@ -62,7 +62,7 @@ def main() -> int:
     print(f"[build_cache] Cache dir:  {cache_dir}", flush=True)
 
     t0 = time.time()
-    ensure_coco_val2017(data_dir, expected_count=COCO_VAL2017_EXPECTED_COUNT)
+    ensure_gallery_dataset(data_dir, expected_min_count=NLVR2_EXPECTED_MIN_COUNT)
     encoder = CLIPEncoder(model_id=args.model_id)
     gallery, status = GalleryIndex.load_or_build(
         cache_dir=cache_dir,

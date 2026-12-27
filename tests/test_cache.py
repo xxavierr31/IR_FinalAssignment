@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from config import CACHE_INDEX_FILE, CACHE_MANIFEST_FILE
+from config import CACHE_INDEX_FILE, CACHE_MANIFEST_FILE, IMAGES_SUBDIR
 from src.retrieval import GalleryIndex
 
 
@@ -39,11 +39,11 @@ class FakeEncoder:
 
 
 def _create_dummy_images(data_dir: Path, count: int = 12) -> None:
-    val_dir = data_dir / "val2017"
-    val_dir.mkdir(parents=True, exist_ok=True)
+    img_dir = data_dir / IMAGES_SUBDIR
+    img_dir.mkdir(parents=True, exist_ok=True)
     for i in range(count):
         img = Image.new("RGB", (16, 16), color=(i * 10 % 255, 50, 100))
-        img.save(val_dir / f"{i:06d}.jpg")
+        img.save(img_dir / f"{i:06d}.jpg")
 
 
 def test_cache_lifecycle_load_rebuild_index_and_mismatch(tmp_path):

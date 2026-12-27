@@ -47,14 +47,27 @@ def test_fuse_query_lambda_endpoints_match_single_modality():
     np.testing.assert_allclose(q_lam1, q_txt_only, atol=1e-6)
 
 
-def test_fuse_query_composed_normalizes_independently_before_weighting():
-    # Give text a 100x larger raw magnitude than image; independent normalization must cancel scale
-    t = np.array([100.0, 0.0], dtype=np.float32)
-    i = np.array([0.0, 0.1], dtype=np.float32)
+def test_fuse_query_preserves_raw_norms_by_default_and_supports_independent_norm():
+    # Default preserve_raw_norms=True matches MMRet-large native fusion at lam=0.5:
+    # norm(0.5 * i_raw + 0.5 * t_raw) == norm(i_raw + t_raw)
+    t = np.array([10.0, 0.0], dtype=np.float32)
+    i = np.array([0.0, 1.0], dtype=np.float32)
 
-    q = fuse_query(text_vec=t, image_vec=i, lam=0.5)
-    expected = np.array([1.0 / np.sqrt(2.0), 1.0 / np.sqrt(2.0)], dtype=np.float32)
-    np.testing.assert_allclose(q, expected, atol=1e-6)
+    q_native = fuse_query(text_vec=t, image_vec=i, lam=0.5)
+    expected_native = np.array([10.0, 1.0], dtype=np.float64)
+    expected_native = (expected_native / np.linalg.norm(expected_native)).astype(np.float32)
+    np.testing.assert_allclose(q_native, expected_native, atol=1e-6)
+
+    # Lower lam shifts back toward image; higher lam shifts further toward text
+    q_keep = fuse_query(text_vec=t, image_vec=i, lam=0.1)
+    q_push = fuse_query(text_vec=t, image_vec=i, lam=0.8)
+    assert q_keep[1] > q_native[1] > q_push[1]
+    assert q_keep[0] < q_native[0] < q_push[0]
+
+    # Opting out via preserve_raw_norms=False cancels raw scale differences
+    q_unit = fuse_query(text_vec=t, image_vec=i, lam=0.5, preserve_raw_norms=False)
+    expected_unit = np.array([1.0 / np.sqrt(2.0), 1.0 / np.sqrt(2.0)], dtype=np.float32)
+    np.testing.assert_allclose(q_unit, expected_unit, atol=1e-6)
 
 
 def test_fuse_query_invalid_and_degenerate_inputs():

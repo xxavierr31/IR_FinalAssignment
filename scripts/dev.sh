@@ -52,12 +52,12 @@ else:
                 dst = local_cache / fname
                 if src.is_file() and not dst.is_file():
                     shutil.copy2(src, dst)
-        # Hydrate val2017 images onto fast local SSD from Drive archive if missing
-        local_val = asset_root / "data" / "val2017"
-        drive_zip = drive_assets / "data" / "val2017.zip"
-        existing = len(list(local_val.glob("*.jpg"))) if local_val.is_dir() else 0
-        if existing < 5000 and drive_zip.is_file():
-            print(f"[remote] Hydrating val2017 from Drive archive -> {local_val} ...", flush=True)
+        # Hydrate nlvr2 images onto fast local SSD from Drive archive if missing
+        local_nlvr = asset_root / "data" / "nlvr2"
+        drive_zip = drive_assets / "data" / "nlvr2.zip"
+        existing = len(list(local_nlvr.glob("*"))) if local_nlvr.is_dir() else 0
+        if existing < 6500 and drive_zip.is_file():
+            print(f"[remote] Hydrating nlvr2 from Drive archive -> {local_nlvr} ...", flush=True)
             (asset_root / "data").mkdir(parents=True, exist_ok=True)
             with zipfile.ZipFile(drive_zip, "r") as zf:
                 zf.extractall(asset_root / "data")

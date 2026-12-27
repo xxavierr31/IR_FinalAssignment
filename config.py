@@ -15,6 +15,9 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 
+DATASET_NAME = "nlvr2"
+IMAGES_SUBDIR = "nlvr2"
+
 
 def get_asset_root() -> Path:
     """Return the active asset root (for data/ and cache/)."""
@@ -30,7 +33,7 @@ def get_data_dir(asset_root: Path | None = None) -> Path:
 
 
 def get_images_dir(asset_root: Path | None = None) -> Path:
-    return get_data_dir(asset_root) / "val2017"
+    return get_data_dir(asset_root) / IMAGES_SUBDIR
 
 
 def get_annotations_dir(asset_root: Path | None = None) -> Path:
@@ -45,8 +48,8 @@ def get_cache_dir(asset_root: Path | None = None) -> Path:
 @dataclass(frozen=True)
 class ModelConfig:
     backend: str = "transformers"
-    model_id: str = "openai/clip-vit-large-patch14"
-    fallback_model_id: str = "openai/clip-vit-base-patch16"
+    model_id: str = "JUNJIE99/MMRet-large"
+    fallback_model_id: str = "openai/clip-vit-large-patch14"
     embedding_dim: int = 768
     batch_size: int = 64
     cache_version: str = "1.0"
@@ -67,18 +70,23 @@ class RetrievalConfig:
 
 
 MODEL_CONFIG = ModelConfig(
-    model_id=os.environ.get("IMAGESEARCH_MODEL_ID", "openai/clip-vit-large-patch14"),
+    model_id=os.environ.get("IMAGESEARCH_MODEL_ID", "JUNJIE99/MMRet-large"),
     embedding_dim=int(os.environ.get("IMAGESEARCH_EMBEDDING_DIM", "768")),
     batch_size=int(os.environ.get("IMAGESEARCH_BATCH_SIZE", "64")),
 )
 
 RETRIEVAL_CONFIG = RetrievalConfig()
 
-COCO_VAL2017_URLS = (
-    "http://images.cocodataset.org/zips/val2017.zip",
-    "https://images.cocodataset.org/zips/val2017.zip",
+# Public ungated Hugging Face NLVR2 evaluation splits (balanced dev + test_public + test_unseen)
+# Used for non-commercial educational/research coursework (Suhr et al., ACL 2019).
+NLVR2_HF_REPO = "lmms-lab/NLVR2"
+NLVR2_PARQUET_FILES = (
+    "data/balanced_dev-00000-of-00001-54ed883ce96f619e.parquet",
+    "data/balanced_test_public-00000-of-00002-c989ad9eb1dd7008.parquet",
+    "data/balanced_test_public-00001-of-00002-f9a6d537d4449440.parquet",
+    "data/balanced_test_unseen-00000-of-00001-0db545679e2f1081.parquet",
 )
-COCO_VAL2017_EXPECTED_COUNT = 5000
+NLVR2_EXPECTED_MIN_COUNT = 6500
 
 CACHE_EMBEDDINGS_FILE = "embeddings.npy"
 CACHE_INDEX_FILE = "gallery.index"

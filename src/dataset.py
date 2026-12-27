@@ -1,16 +1,31 @@
-"""Dataset management for COCO val2017 gallery images."""
+"""Dataset management for NLVR2 (CIRR image pool) gallery photographs.
+
+Downloads the balanced evaluation Parquet splits from the public Hugging Face
+mirror (`lmms-lab/NLVR2`), deduplicates images deterministically by canonical
+NLVR2 image ID, validates image readability, and extracts them under
+`<data_dir>/nlvr2/`.
+
+Academic attribution:
+- Suhr et al., "A Corpus for Reasoning About Natural Language Grounded in
+  Photographs" (NLVR2, ACL 2019). Non-commercial research/educational use only.
+"""
 
 from __future__ import annotations
 
-import shutil
-import zipfile
+import hashlib
+import io
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Sequence
 
-import requests
+from PIL import Image
 
-from config import COCO_VAL2017_EXPECTED_COUNT, COCO_VAL2017_URLS
+from config import (
+    IMAGES_SUBDIR,
+    NLVR2_EXPECTED_MIN_COUNT,
+    NLVR2_HF_REPO,
+    NLVR2_PARQUET_FILES,
+)
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
@@ -25,9 +40,10 @@ class GalleryItem:
 def list_gallery_images(
     data_dir: Path,
     max_images: int | None = None,
+    images_subdir: str = IMAGES_SUBDIR,
 ) -> list[GalleryItem]:
-    """Return deterministically sorted gallery items from data_dir/val2017."""
-    images_dir = Path(data_dir) / "val2017"
+    """Return deterministically sorted gallery items from data_dir/<images_subdir>."""
+    images_dir = Path(data_dir) / images_subdir
     if not images_dir.is_dir():
         return []
 
@@ -36,7 +52,6 @@ def list_gallery_images(
         for p in images_dir.iterdir()
         if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS
     ]
-    # Deterministic ordering by image_id (filename stem), then filename
     paths.sort(key=lambda p: (p.stem, p.name))
 
     if max_images is not None:
@@ -44,16 +59,14 @@ def list_gallery_images(
             raise ValueError(f"max_images must be positive, got {max_images}")
         paths = paths[:max_images]
 
-    items: list[GalleryItem] = []
-    for idx, p in enumerate(paths):
-        items.append(
-            GalleryItem(
-                row_idx=idx,
-                image_id=p.stem,
-                rel_path=f"val2017/{p.name}",
-            )
+    return [
+        GalleryItem(
+            row_idx=idx,
+            image_id=p.stem,
+            rel_path=f"{images_subdir}/{p.name}",
         )
-    return items
+        for idx, p in enumerate(paths)
+    ]
 
 
 def resolve_image_path(rel_path: str, data_dir: Path) -> Path:
@@ -61,90 +74,105 @@ def resolve_image_path(rel_path: str, data_dir: Path) -> Path:
     return Path(data_dir) / rel_path
 
 
-def _download_file(
-    url: str,
-    dest_path: Path,
-    chunk_size: int = 1024 * 1024,
-    progress_cb: Callable[[int, int], None] | None = None,
-) -> None:
-    part_path = dest_path.with_suffix(dest_path.suffix + ".part")
-    with requests.get(url, stream=True, timeout=60) as resp:
-        resp.raise_for_status()
-        total = int(resp.headers.get("Content-Length", 0))
-        downloaded = 0
-        last_reported_pct = -1
-        with open(part_path, "wb") as f:
-            for chunk in resp.iter_content(chunk_size=chunk_size):
-                if not chunk:
-                    continue
-                f.write(chunk)
-                downloaded += len(chunk)
-                if progress_cb is not None:
-                    progress_cb(downloaded, total)
-                elif total > 0:
-                    pct = int(downloaded * 100 / total)
-                    if pct >= last_reported_pct + 10:
-                        last_reported_pct = pct
-                        mb_done = downloaded / (1024 * 1024)
-                        mb_tot = total / (1024 * 1024)
-                        print(
-                            f"[dataset] Downloading val2017.zip: {pct}% ({mb_done:.1f}/{mb_tot:.1f} MB)",
-                            flush=True,
-                        )
-    shutil.move(str(part_path), str(dest_path))
+def _is_valid_image_bytes(raw: bytes) -> bool:
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            im.verify()
+        with Image.open(io.BytesIO(raw)) as im:
+            im.convert("RGB")
+        return True
+    except Exception:
+        return False
 
 
-def ensure_coco_val2017(
+def ensure_gallery_dataset(
     data_dir: Path,
-    expected_count: int = COCO_VAL2017_EXPECTED_COUNT,
-    remove_zip: bool = True,
-    progress_cb: Callable[[int, int], None] | None = None,
+    expected_min_count: int = NLVR2_EXPECTED_MIN_COUNT,
+    hf_repo: str = NLVR2_HF_REPO,
+    parquet_files: Sequence[str] = NLVR2_PARQUET_FILES,
+    images_subdir: str = IMAGES_SUBDIR,
 ) -> Path:
-    """Ensure COCO val2017 images exist under data_dir/val2017.
+    """Ensure deduplicated NLVR2 gallery images exist under data_dir/nlvr2.
 
-    If already present with at least expected_count images, skips download.
+    Skips download/extraction if at least expected_min_count images already exist.
     """
     data_dir = Path(data_dir)
-    images_dir = data_dir / "val2017"
-    data_dir.mkdir(parents=True, exist_ok=True)
+    images_dir = data_dir / images_subdir
+    images_dir.mkdir(parents=True, exist_ok=True)
 
-    existing = list_gallery_images(data_dir)
-    if len(existing) >= expected_count:
+    existing = list_gallery_images(data_dir, images_subdir=images_subdir)
+    if len(existing) >= expected_min_count:
         print(
-            f"[dataset] Found {len(existing)} existing images in {images_dir}.",
+            f"[dataset] Found {len(existing)} existing NLVR2 images in {images_dir}.",
             flush=True,
         )
         return images_dir
 
-    zip_path = data_dir / "val2017.zip"
-    if not zip_path.is_file():
-        last_err: Exception | None = None
-        for url in COCO_VAL2017_URLS:
-            try:
-                print(f"[dataset] Downloading COCO val2017 from {url} ...", flush=True)
-                _download_file(url, zip_path, progress_cb=progress_cb)
-                last_err = None
-                break
-            except Exception as exc:
-                last_err = exc
-                print(f"[dataset] Download failed from {url}: {exc}", flush=True)
-        if last_err is not None:
-            raise RuntimeError(
-                f"Failed to download COCO val2017 from all mirror URLs: {last_err}"
-            ) from last_err
+    import pyarrow.parquet as pq
+    from huggingface_hub import hf_hub_download
 
-    print(f"[dataset] Extracting {zip_path} into {data_dir} ...", flush=True)
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        zf.extractall(data_dir)
+    seen_ids: set[str] = set()
+    seen_hashes: set[str] = set()
+    written = 0
+    skipped_corrupt = 0
 
-    if remove_zip and zip_path.is_file():
-        zip_path.unlink()
+    for rel_parquet in parquet_files:
+        print(f"[dataset] Downloading {hf_repo}/{rel_parquet} ...", flush=True)
+        local_parquet = hf_hub_download(
+            repo_id=hf_repo,
+            filename=rel_parquet,
+            repo_type="dataset",
+        )
+        table = pq.read_table(local_parquet, columns=["left_image", "right_image"])
+        for col_name in ("left_image", "right_image"):
+            for entry in table[col_name].to_pylist():
+                if not isinstance(entry, dict):
+                    continue
+                raw = entry.get("bytes")
+                if not raw:
+                    continue
 
-    extracted = list_gallery_images(data_dir)
-    if len(extracted) < expected_count:
-        raise RuntimeError(
-            f"Expected at least {expected_count} images in {images_dir}, found {len(extracted)}"
+                digest = hashlib.sha1(raw).hexdigest()
+                if digest in seen_hashes:
+                    continue
+
+                raw_path = entry.get("path") or ""
+                if raw_path:
+                    p = Path(raw_path)
+                    img_id = p.stem
+                    ext = p.suffix.lower() if p.suffix.lower() in IMAGE_EXTENSIONS else ".png"
+                else:
+                    img_id = f"nlvr2_{digest[:12]}"
+                    ext = ".png"
+
+                if img_id in seen_ids:
+                    # Different bytes with same stem -> disambiguate deterministically
+                    img_id = f"{img_id}_{digest[:6]}"
+
+                if not _is_valid_image_bytes(raw):
+                    skipped_corrupt += 1
+                    continue
+
+                seen_hashes.add(digest)
+                seen_ids.add(img_id)
+                out_path = images_dir / f"{img_id}{ext}"
+                if not out_path.is_file():
+                    out_path.write_bytes(raw)
+                written += 1
+
+        print(
+            f"[dataset] Extracted {written} unique images so far (skipped {skipped_corrupt} unreadable).",
+            flush=True,
         )
 
-    print(f"[dataset] Ready: {len(extracted)} images in {images_dir}.", flush=True)
+    final_items = list_gallery_images(data_dir, images_subdir=images_subdir)
+    if len(final_items) < expected_min_count:
+        raise RuntimeError(
+            f"Expected at least {expected_min_count} NLVR2 images in {images_dir}, found {len(final_items)}"
+        )
+
+    print(
+        f"[dataset] Ready: {len(final_items)} unique NLVR2 images in {images_dir}.",
+        flush=True,
+    )
     return images_dir

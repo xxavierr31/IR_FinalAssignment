@@ -8,7 +8,15 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from config import CACHE_MANIFEST_FILE, MODEL_CONFIG, RETRIEVAL_CONFIG, get_asset_root, get_cache_dir, get_data_dir
+from config import (
+    CACHE_MANIFEST_FILE,
+    MODEL_CONFIG,
+    NLVR2_EXPECTED_MIN_COUNT,
+    RETRIEVAL_CONFIG,
+    get_asset_root,
+    get_cache_dir,
+    get_data_dir,
+)
 from src.retrieval import GalleryIndex
 from src.session import SearchSession
 
@@ -34,16 +42,16 @@ def test_real_gallery_cache_reload_and_retrieval():
         allow_encode=False,
     )
     assert status == "loaded_cache"
-    assert len(gallery) == 5000
-    assert gallery.embeddings.shape == (5000, 768)
+    assert len(gallery) >= NLVR2_EXPECTED_MIN_COUNT
+    assert gallery.embeddings.shape == (len(gallery), 768)
 
     # 1. Text-only query
-    t_vec = encoder.encode_text("a red double decker bus on a city street")
+    t_vec = encoder.encode_text("two dogs playing on grass")
     s_txt = SearchSession()
-    s_txt.start_query(gallery, text_vec=t_vec, query_text="a red double decker bus on a city street")
+    s_txt.start_query(gallery, text_vec=t_vec, query_text="two dogs playing on grass")
     assert len(s_txt.main_results) == RETRIEVAL_CONFIG.main_top_k
     assert len(s_txt.explore_results) == RETRIEVAL_CONFIG.explore_k
-    assert s_txt.main_results[0].score > 0.20
+    assert s_txt.main_results[0].score > 0.15
 
     # 2. Image-only query using top-1 result
     ref_id = s_txt.main_results[0].image_id
@@ -53,16 +61,22 @@ def test_real_gallery_cache_reload_and_retrieval():
     assert s_img.main_results[0].image_id == ref_id
     assert s_img.main_results[0].score > 0.99
 
-    # 3. Lambda endpoints match single-modality vectors (and composed excludes ref_id)
+    # 3. Composed query preserves MMRet-large raw norms at lam=0.5 and excludes ref_id
+    raw_t = encoder.encode_text("at night in the rain", normalize=False)
+    raw_i = encoder.encode_image(gallery.get_image_path(ref_id), normalize=False)
+    expected_native = raw_t.astype(np.float64) + raw_i.astype(np.float64)
+    expected_native = (expected_native / np.linalg.norm(expected_native)).astype(np.float32)
+
     s_comp_mid = SearchSession()
     s_comp_mid.start_query(
         gallery,
-        text_vec=encoder.encode_text("at night in the rain"),
-        image_vec=i_vec,
+        text_vec=raw_t,
+        image_vec=raw_i,
         lam=0.5,
         query_text="at night in the rain",
         query_image_id=ref_id,
     )
+    np.testing.assert_allclose(s_comp_mid.q0, expected_native, atol=1e-6)
     assert ref_id not in {r.image_id for r in s_comp_mid.main_results}
     assert ref_id not in {r.image_id for r in s_comp_mid.explore_results}
     assert {r.image_id for r in s_comp_mid.main_results}.isdisjoint(
