@@ -78,40 +78,60 @@ APP_THEME = gr.themes.Monochrome(
     font=[gr.themes.GoogleFont("Inter"), "ui-sans-serif", "system-ui", "-apple-system", "sans-serif"],
 ).set(
     body_background_fill="#fafafa",
+    body_background_fill_dark="#0b0f19",
+    body_text_color="#111827",
+    body_text_color_dark="#f3f4f6",
     block_background_fill="#ffffff",
+    block_background_fill_dark="#111827",
     block_border_color="#e5e7eb",
+    block_border_color_dark="#263042",
     block_border_width="1px",
     block_label_background_fill="transparent",
+    block_label_background_fill_dark="transparent",
     block_label_border_width="0px",
     block_label_text_color="#4b5563",
+    block_label_text_color_dark="#9ca3af",
     block_label_text_size="12px",
     block_label_text_weight="600",
     block_shadow="none",
+    block_shadow_dark="none",
     shadow_drop="none",
     shadow_drop_lg="none",
     shadow_inset="none",
     shadow_spread="0px",
     shadow_spread_dark="0px",
     button_primary_background_fill="#111827",
+    button_primary_background_fill_dark="#f9fafb",
     button_primary_background_fill_hover="#1f2937",
+    button_primary_background_fill_hover_dark="#e5e7eb",
     button_primary_text_color="#ffffff",
+    button_primary_text_color_dark="#111827",
     button_primary_border_color="#111827",
+    button_primary_border_color_dark="#f9fafb",
     button_primary_shadow="none",
     button_primary_shadow_hover="none",
     button_primary_shadow_active="none",
     button_secondary_background_fill="#ffffff",
+    button_secondary_background_fill_dark="#111827",
     button_secondary_background_fill_hover="#f3f4f6",
+    button_secondary_background_fill_hover_dark="#1f2937",
     button_secondary_text_color="#111827",
+    button_secondary_text_color_dark="#f3f4f6",
     button_secondary_border_color="#d1d5db",
+    button_secondary_border_color_dark="#374151",
     button_secondary_shadow="none",
     button_secondary_shadow_hover="none",
     button_secondary_shadow_active="none",
     input_background_fill="#ffffff",
+    input_background_fill_dark="#111827",
     input_border_color="#d1d5db",
+    input_border_color_dark="#374151",
     input_border_color_focus="#111827",
+    input_border_color_focus_dark="#f9fafb",
     input_shadow="none",
     input_shadow_focus="none",
     slider_color="#111827",
+    slider_color_dark="#f9fafb",
 )
 
 APP_CSS = """
@@ -125,6 +145,37 @@ APP_CSS = """
   to   { opacity: 1; transform: translateX(0); }
 }
 
+@keyframes csShimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+/* Shimmer skeleton grid shown immediately while a new search or refinement loads */
+.cs-skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+  animation: csFadeIn 0.14s ease-out;
+}
+.cs-skeleton-tile {
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #eceef1 25%, #f6f7f9 50%, #eceef1 75%);
+  background-size: 200% 100%;
+  animation: csShimmer 1.3s ease-in-out infinite;
+}
+.dark .cs-skeleton-tile {
+  background: linear-gradient(90deg, #161d2c 25%, #1f293d 50%, #161d2c 75%);
+  background-size: 200% 100%;
+}
+.cs-skeleton-wrap {
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+}
+
 html {
   scrollbar-gutter: stable;
 }
@@ -136,8 +187,9 @@ footer { display: none !important; }
   width: 100% !important;
   max-width: 1320px !important;
   margin: 0 auto !important;
-  padding: 20px 24px 48px 24px !important;
+  padding: 20px 24px 200px 24px !important;
   box-sizing: border-box !important;
+  overflow: visible !important;
 }
 
 /* Lock top-level layout and tabs to identical full width so switching tabs never jumps */
@@ -149,6 +201,7 @@ footer { display: none !important; }
   width: 100% !important;
   max-width: 100% !important;
   box-sizing: border-box !important;
+  overflow: visible !important;
 }
 
 /* Editorial brand header */
@@ -309,6 +362,8 @@ input[type="text"]:focus,
   border-radius: 999px !important;
   border: 1px solid #d1d5db !important;
   background: #ffffff !important;
+  color: #111827 !important;
+  caret-color: #111827 !important;
   padding: 11px 20px !important;
   font-size: 0.94rem !important;
   height: 46px !important;
@@ -319,6 +374,10 @@ input[type="text"]:focus,
   box-shadow: none !important;
   transition: border-color 0.15s ease !important;
 }
+.cs-query-row textarea::placeholder,
+.cs-query-row input[type="text"]::placeholder {
+  color: #6b7280 !important;
+}
 .cs-query-row textarea:focus,
 .cs-query-row input[type="text"]:focus {
   border-color: #111827 !important;
@@ -327,11 +386,37 @@ input[type="text"]:focus,
 .dark .cs-query-row textarea,
 .dark .cs-query-row input[type="text"] {
   background: #111827 !important;
+  color: #f9fafb !important;
+  caret-color: #f9fafb !important;
   border-color: #374151 !important;
+}
+.dark .cs-query-row textarea::placeholder,
+.dark .cs-query-row input[type="text"]::placeholder {
+  color: #9ca3af !important;
 }
 .dark .cs-query-row textarea:focus,
 .dark .cs-query-row input[type="text"]:focus {
   border-color: #f9fafb !important;
+}
+/* Ensure search icon & dark-mode primary/secondary button icons stay high-contrast */
+.dark .cs-search-btn img,
+.dark .cs-img-search-wrap button.primary img {
+  filter: brightness(0) !important;
+}
+.dark .cs-toolbar button.secondary img,
+.dark .cs-inspector button.secondary img[src*="reference.svg"],
+.dark .cs-inspector button.secondary img[src*="maximize.svg"],
+.dark .cs-refine-bar button.secondary img[src*="compass.svg"],
+.dark .cs-refine-bar button.secondary img[src*="reset.svg"] {
+  filter: brightness(0) invert(0.92) !important;
+}
+.dark .cs-toolbar button.primary img,
+.dark .cs-refine-bar button.primary img {
+  filter: brightness(0) !important;
+}
+.dark .cs-mode-bar button.secondary:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #f9fafb !important;
 }
 .cs-search-btn {
   border-radius: 999px !important;
@@ -392,6 +477,50 @@ input[type="text"]:focus,
   font-size: 0.82rem !important;
   font-weight: 500 !important;
   margin: 0 auto !important;
+}
+
+.cs-hidden-style {
+  height: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  overflow: hidden !important;
+}
+
+/* Crisp, proportional button icons (NEVER touch gallery .thumbnail-item photos!) */
+button.primary > img,
+button.secondary > img,
+button.sm > img,
+button.lg > img {
+  width: 14px !important;
+  height: 14px !important;
+}
+button.cs-icon-btn {
+  width: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  border-radius: 9px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+button.cs-icon-btn > img {
+  width: 16px !important;
+  height: 16px !important;
+  margin: 0 !important;
+  filter: grayscale(1) opacity(0.55) !important;
+  transition: filter 0.15s ease, transform 0.15s ease !important;
+}
+.dark button.cs-icon-btn > img {
+  filter: grayscale(1) brightness(1.8) opacity(0.55) !important;
+}
+button.cs-icon-btn:hover > img {
+  filter: grayscale(0) opacity(0.95) !important;
+  transform: scale(1.08);
 }
 
 /* Compact non-stretching buttons */
@@ -457,22 +586,28 @@ input[type="text"]:focus,
 }
 .dark .cs-summary-line { color: #f9fafb; }
 
-/* Refine voting bar */
+/* Refine voting bar — stays sticky near top while scrolling through 35 results */
 .cs-refine-bar {
+  position: sticky !important;
+  top: 10px !important;
+  z-index: 400 !important;
   flex-wrap: nowrap !important;
   align-items: center !important;
   justify-content: space-between !important;
   padding: 10px 14px !important;
   border-radius: 12px !important;
   border: 1px solid #d1d5db !important;
-  background: #f9fafb !important;
+  background: rgba(249, 250, 251, 0.94) !important;
+  backdrop-filter: blur(8px) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06) !important;
   margin-bottom: 12px !important;
   gap: 12px !important;
   animation: csFadeIn 0.18s ease-out;
 }
 .dark .cs-refine-bar {
-  background: #1f2937 !important;
+  background: rgba(17, 24, 39, 0.92) !important;
   border-color: #374151 !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35) !important;
 }
 .cs-refine-bar > *:first-child {
   flex: 1 1 auto !important;
@@ -499,19 +634,47 @@ input[type="text"]:focus,
   gap: 6px;
 }
 
-/* Selected photo inspector */
+@keyframes csSlideUpDock {
+  from { opacity: 0; transform: translate(-50%, 16px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+
+/* Selected photo inspector — frozen floating bottom dock while scrolling */
 .cs-inspector {
-  padding: 14px 16px !important;
-  border-radius: 14px !important;
-  border: 1px solid #e5e7eb !important;
-  background: #ffffff !important;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04) !important;
-  margin-bottom: 14px !important;
-  animation: csFadeIn 0.16s ease-out;
+  position: fixed !important;
+  bottom: 18px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  width: min(980px, calc(100vw - 40px)) !important;
+  z-index: 500 !important;
+  padding: 12px 16px !important;
+  border-radius: 16px !important;
+  border: 1px solid #d1d5db !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(12px) !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.16) !important;
+  margin: 0 !important;
+  animation: csSlideUpDock 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 .dark .cs-inspector {
-  background: #111827 !important;
+  background: rgba(17, 24, 39, 0.95) !important;
   border-color: #374151 !important;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55) !important;
+}
+.cs-inspector-row {
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  gap: 16px !important;
+}
+.cs-inspector-thumb-col {
+  flex: 0 0 156px !important;
+  min-width: 156px !important;
+  max-width: 156px !important;
+}
+.cs-preview-img {
+  border: none !important;
+  background: transparent !important;
+  padding: 0 !important;
 }
 .cs-preview-img .icon-button-wrapper,
 .cs-preview-img .image-buttons,
@@ -526,7 +689,81 @@ input[type="text"]:focus,
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 2px 0 8px 0;
+  padding: 2px 0 10px 0;
+  margin: 0;
+}
+.cs-inspector .html-container,
+.cs-inspector .prose,
+.cs-inspector .block:has(.cs-meta-clean) {
+  padding: 0 !important;
+  margin: 0 !important;
+  border: none !important;
+  background: transparent !important;
+}
+
+/* Fullscreen image zoom lightbox */
+.cs-lightbox {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 1200 !important;
+  background: rgba(9, 13, 22, 0.88) !important;
+  backdrop-filter: blur(6px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 28px !important;
+  margin: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  animation: csFadeIn 0.16s ease-out !important;
+}
+.cs-lightbox-inner {
+  width: min(1040px, 92vw) !important;
+  max-height: 92vh !important;
+  padding: 16px !important;
+  border-radius: 16px !important;
+  background: #111827 !important;
+  border: 1px solid #263042 !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55) !important;
+}
+.cs-lightbox-bar {
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  margin-bottom: 10px !important;
+}
+.cs-lightbox-bar > *:first-child {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+.cs-lightbox-bar > *:last-child {
+  flex: 0 0 auto !important;
+  min-width: 0 !important;
+  width: auto !important;
+}
+.cs-lightbox-caption {
+  color: #f9fafb;
+  font-size: 0.90rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.cs-lightbox-img {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+}
+.cs-lightbox-img .icon-button-wrapper,
+.cs-lightbox-img .image-buttons {
+  display: none !important;
+}
+.cs-lightbox-img img {
+  max-height: 76vh !important;
+  width: auto !important;
+  margin: 0 auto !important;
+  object-fit: contain !important;
+  border-radius: 10px !important;
 }
 .cs-meta-header {
   display: flex;
@@ -559,17 +796,49 @@ input[type="text"]:focus,
 }
 .dark .cs-meta-value { color: #f9fafb; }
 
-/* Slide-in side panel ("Help improve your engine") */
+/* Slide-in overlay drawer ("Help improve your engine") — never squishes main grid */
 .cs-side-panel {
-  padding: 14px 16px !important;
-  border-radius: 14px !important;
-  border: 1px solid #e5e7eb !important;
+  position: fixed !important;
+  top: 0 !important;
+  right: 0 !important;
+  width: min(440px, 92vw) !important;
+  height: 100vh !important;
+  max-height: 100vh !important;
+  overflow-y: auto !important;
+  z-index: 999 !important;
+  padding: 20px 20px 28px 20px !important;
+  border-radius: 0 !important;
+  border: none !important;
+  border-left: 1px solid #e5e7eb !important;
   background: #ffffff !important;
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.14) !important;
   animation: csSlideInRight 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 .dark .cs-side-panel {
   background: #111827 !important;
-  border-color: #374151 !important;
+  border-left-color: #263042 !important;
+  box-shadow: -12px 0 36px rgba(0, 0, 0, 0.45) !important;
+}
+.cs-side-footer {
+  margin-top: 14px !important;
+  padding-top: 12px !important;
+  border-top: 1px solid #e5e7eb !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+.dark .cs-side-footer {
+  border-top-color: #263042 !important;
+}
+.cs-side-footer > *:first-child {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+}
+.cs-side-footer > *:last-child {
+  flex: 0 0 auto !important;
+  min-width: 0 !important;
+  width: auto !important;
 }
 .cs-side-header {
   flex-wrap: nowrap !important;
@@ -655,6 +924,19 @@ button.primary:active, button.secondary:active {
   transform: scale(0.98) !important;
 }
 
+/* Suppress Gradio's per-component loading overlays/dimmers without intercepting clicks */
+.pending,
+.generating {
+  opacity: 1 !important;
+}
+.progress-bar-wrap,
+.eta-bar,
+.meta-text,
+.meta-text-center {
+  display: none !important;
+  pointer-events: none !important;
+}
+
 /* Calm empty state */
 .cs-empty {
   text-align: center;
@@ -683,7 +965,7 @@ class SearchEngineService:
         with self._encode_lock:
             return self.encoder.encode_text(text)
 
-    def encode_image(self, image: Image.Image):
+    def encode_image(self, image: Image.Image | str | Path):
         with self._encode_lock:
             return self.encoder.encode_image(image)
 
@@ -745,18 +1027,83 @@ def _refine_status_html(session: SearchSession) -> str:
     pos_cnt, neg_cnt = session.judgment_counts()
     up_svg = SVG_THUMBS_UP_ON if pos_cnt > 0 else SVG_THUMBS_UP_OFF
     dn_svg = SVG_THUMBS_DOWN_ON if neg_cnt > 0 else SVG_THUMBS_DOWN_OFF
-    hint = (
-        "Ready — click Apply Refinement."
-        if session.has_pending_judgments()
-        else "Select images below and rate Relevant or Not Relevant."
-    )
+    if session.query_mode == "text" and session.query_text:
+        q_label = f'Refining "{html.escape(session.query_text)}"'
+    elif session.query_mode == "composed":
+        q_label = "Refining composed query"
+    elif session.query_mode == "image":
+        q_label = "Refining image query"
+    else:
+        q_label = "Refining results"
+    round_str = f"Round {session.round_num}" if session.round_num > 0 else "Initial"
     return (
         '<div class="cs-icon-strip">'
-        f'<span class="cs-icon-slot" title="Relevant">{up_svg}<span>{pos_cnt} Relevant</span></span>'
-        f'<span class="cs-icon-slot" title="Not Relevant">{dn_svg}<span>{neg_cnt} Not Relevant</span></span>'
-        f'<span class="cs-summary-muted">{html.escape(hint)}</span>'
+        f'<span class="cs-summary-line" style="margin-right:4px;">{q_label}</span>'
+        f'<span class="cs-summary-muted" style="margin-left:0;margin-right:8px;">{round_str}</span>'
+        f'<span class="cs-icon-slot" title="Relevant">{up_svg}<span>{pos_cnt}</span></span>'
+        f'<span class="cs-icon-slot" title="Not Relevant">{dn_svg}<span>{neg_cnt}</span></span>'
         "</div>"
     )
+
+
+def _grid_and_icon_style_html(session: SearchSession, refine_mode: bool = False) -> str:
+    """Emit zero-reload CSS rules for rated outlines, active icons, and locked search stage."""
+    rules: list[str] = []
+
+    if refine_mode:
+        rules.append(
+            ".cs-search-stage { opacity: 0.52 !important; transition: opacity 0.18s ease !important; }"
+        )
+
+    def _tile_outline_rule(gallery_cls: str, idx: int, color: str) -> str:
+        return (
+            f".{gallery_cls} .grid-container > :nth-child({idx}),"
+            f".{gallery_cls} .grid-container > :nth-child({idx}) .thumbnail-item {{"
+            f"border: 3px solid {color} !important;"
+            f"outline: 2px solid {color} !important;"
+            f"outline-offset: -2px !important;"
+            "border-radius: 10px !important; }"
+        )
+
+    for idx, res in enumerate(session.main_results, 1):
+        lbl = session.judgments.get(res.image_id)
+        if lbl == "relevant":
+            rules.append(_tile_outline_rule("cs-main-gallery", idx, "#16a34a"))
+        elif lbl == "non_relevant":
+            rules.append(_tile_outline_rule("cs-main-gallery", idx, "#dc2626"))
+
+    for idx, res in enumerate(session.explore_results, 1):
+        lbl = session.judgments.get(res.image_id)
+        if lbl == "relevant":
+            rules.append(_tile_outline_rule("cs-explore-gallery", idx, "#16a34a"))
+        elif lbl == "non_relevant":
+            rules.append(_tile_outline_rule("cs-explore-gallery", idx, "#dc2626"))
+
+    img_id = session.selected_image_id
+    if img_id:
+        j = session.judgments.get(img_id)
+        if j == "relevant":
+            rules.append(
+                "#cs-btn-up { background: rgba(22, 163, 74, 0.14) !important;"
+                "border-color: #16a34a !important; }"
+                "#cs-btn-up img { filter: none !important; opacity: 1 !important; }"
+            )
+        elif j == "non_relevant":
+            rules.append(
+                "#cs-btn-down { background: rgba(220, 38, 38, 0.14) !important;"
+                "border-color: #dc2626 !important; }"
+                "#cs-btn-down img { filter: none !important; opacity: 1 !important; }"
+            )
+        if session.is_bookmarked(img_id):
+            rules.append(
+                "#cs-btn-save { background: rgba(217, 119, 6, 0.16) !important;"
+                "border-color: #d97706 !important; }"
+                "#cs-btn-save img { filter: none !important; opacity: 1 !important; }"
+            )
+
+    if not rules:
+        return ""
+    return f"<style>{''.join(rules)}</style>"
 
 
 def _selected_metadata_html(session: SearchSession, gallery: GalleryIndex) -> str:
@@ -765,16 +1112,14 @@ def _selected_metadata_html(session: SearchSession, gallery: GalleryIndex) -> st
         return ""
 
     j = session.judgments.get(img_id)
-    up_svg = SVG_THUMBS_UP_ON if j == "relevant" else SVG_THUMBS_UP_OFF
-    dn_svg = SVG_THUMBS_DOWN_ON if j == "non_relevant" else SVG_THUMBS_DOWN_OFF
-    bm_svg = SVG_BOOKMARK_ON if session.is_bookmarked(img_id) else SVG_BOOKMARK_OFF
-
     if j == "relevant":
         judge_text = "Relevant"
     elif j == "non_relevant":
         judge_text = "Not Relevant"
     else:
         judge_text = "Not rated"
+
+    saved_text = "Saved" if session.is_bookmarked(img_id) else "Not saved"
 
     source_txt = "Saved Collection"
     sim_txt = "N/A"
@@ -794,16 +1139,12 @@ def _selected_metadata_html(session: SearchSession, gallery: GalleryIndex) -> st
     <div class="cs-meta-clean">
       <div class="cs-meta-header">
         <span class="cs-meta-title">Image {html.escape(img_id)}</span>
-        <span class="cs-icon-strip">
-          <span class="cs-icon-slot" title="Relevant">{up_svg}</span>
-          <span class="cs-icon-slot" title="Not Relevant">{dn_svg}</span>
-          <span class="cs-icon-slot" title="Saved">{bm_svg}</span>
-        </span>
       </div>
       <div class="cs-meta-grid">
         <div><span class="cs-meta-label">Similarity to your search:</span><span class="cs-meta-value">{html.escape(sim_txt)}</span></div>
         <div><span class="cs-meta-label">Position:</span><span class="cs-meta-value">{html.escape(source_txt)}</span></div>
         <div><span class="cs-meta-label">Rating:</span><span class="cs-meta-value">{html.escape(judge_text)}</span></div>
+        <div><span class="cs-meta-label">Collection:</span><span class="cs-meta-value">{html.escape(saved_text)}</span></div>
       </div>
     </div>
     """
@@ -811,7 +1152,7 @@ def _selected_metadata_html(session: SearchSession, gallery: GalleryIndex) -> st
 
 def _ref_status_html(ref_id: str | None, has_image: bool) -> str:
     if ref_id:
-        return f'<div class="cs-upload-note">Using gallery image <b>{html.escape(ref_id)}</b> as reference (excluded in composed results)</div>'
+        return f'<div class="cs-upload-note">Using gallery image <b>{html.escape(ref_id)}</b> as reference (switch to Image + Text to add text guidance)</div>'
     if has_image:
         return '<div class="cs-upload-note">Reference image ready</div>'
     return '<div class="cs-upload-note">Upload a photo or select "Use as Reference" on any result</div>'
@@ -823,22 +1164,40 @@ def _saved_header_html(session: SearchSession) -> str:
     return f'<div class="cs-summary-line">Saved Collection <span class="cs-summary-muted">{len(session.bookmarks)} image(s) · preserved across searches and resets</span></div>'
 
 
+def _help_drawer_status_html(session: SearchSession) -> str:
+    pos_cnt, neg_cnt = session.judgment_counts()
+    up_svg = SVG_THUMBS_UP_ON if pos_cnt > 0 else SVG_THUMBS_UP_OFF
+    extra = f" · {neg_cnt} Not Relevant" if neg_cnt > 0 else ""
+    return (
+        '<div class="cs-icon-strip">'
+        f'<span class="cs-icon-slot">{up_svg}<span>{pos_cnt} Relevant{extra}</span></span>'
+        "</div>"
+    )
+
+
 def _apply_btn_update(session: SearchSession):
     if session.has_pending_judgments():
         return gr.update(value="Apply Refinement", variant="primary")
     return gr.update(value="Apply Refinement", variant="secondary")
 
 
-def _refine_toggle_update(refine_mode: bool):
-    if refine_mode:
-        return gr.update(value="Refining", variant="primary")
+def _refine_toggle_update(session: SearchSession):
+    pos_cnt, neg_cnt = session.judgment_counts()
+    if pos_cnt > 0 or neg_cnt > 0:
+        return gr.update(value=f"Refine Results (+{pos_cnt} / -{neg_cnt})", variant="secondary")
     return gr.update(value="Refine Results", variant="secondary")
 
 
 def _help_toggle_update(help_open: bool):
     if help_open:
-        return gr.update(value="Hide Help Panel", variant="primary")
-    return gr.update(value="Help improve your engine", variant="secondary")
+        return gr.update(value="Hide Broader Matches", variant="primary")
+    return gr.update(value="View Broader Matches", variant="secondary")
+
+
+def _help_save_btn_update(session: SearchSession):
+    if session.has_pending_judgments():
+        return gr.update(value="Save Feedback", variant="primary")
+    return gr.update(value="Save Feedback", variant="secondary")
 
 
 def build_demo(service: SearchEngineService) -> gr.Blocks:
@@ -860,11 +1219,29 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
         )
 
     def on_start_loading():
-        """Immediately clear and hide stale selected-image metadata before search/refine runs."""
+        """Immediately blank previous results, hide stale inspector, and show shimmer skeleton."""
         return (
-            gr.update(visible=False),
-            None,
-            "",
+            gr.update(visible=False),              # inspector_group
+            None,                                  # selected_preview
+            "",                                    # selected_info_html
+            "",                                    # grid_rating_style_html
+            gr.update(visible=False),              # initial_empty_html
+            gr.update(value=[], visible=False),    # main_gallery (blanked immediately)
+            gr.update(visible=True),               # loading_skeleton_html
+        )
+
+    def _search_lock_updates(locked: bool):
+        unlocked = not locked
+        return (
+            gr.update(interactive=unlocked),  # mode_text_btn
+            gr.update(interactive=unlocked),  # mode_image_btn
+            gr.update(interactive=unlocked),  # mode_comp_btn
+            gr.update(interactive=unlocked),  # text_input
+            gr.update(interactive=unlocked),  # search_btn
+            gr.update(interactive=unlocked),  # ref_image_input
+            gr.update(interactive=unlocked),  # clear_ref_btn
+            gr.update(interactive=unlocked),  # image_search_btn
+            gr.update(interactive=unlocked),  # lambda_slider
         )
 
     def _render_search_results(
@@ -879,7 +1256,8 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             ref_id,
             refine_mode,
             help_open,
-            gr.update(visible=has_results),
+            _grid_and_icon_style_html(session, refine_mode=refine_mode),
+            gr.update(visible=has_results and not refine_mode),
             _toolbar_summary_html(session),
             gr.update(visible=has_results and refine_mode),
             _refine_status_html(session),
@@ -888,20 +1266,26 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             None,
             "",
             gr.update(visible=refine_mode),
+            gr.update(visible=refine_mode),
             gr.update(visible=not has_results),
+            gr.update(visible=False),
             gr.update(value=_gallery_items(session.main_results, gallery, "#"), visible=has_results),
             gr.update(visible=has_results and help_open),
             _gallery_items(session.explore_results, gallery, "S"),
+            _help_drawer_status_html(session),
+            _help_save_btn_update(session),
             _bookmark_gallery_update(gallery, session),
             _saved_header_html(session),
             _help_toggle_update(help_open),
-            _refine_toggle_update(refine_mode),
+            _help_toggle_update(help_open),
+            _refine_toggle_update(session),
+            *_search_lock_updates(has_results and refine_mode),
         )
 
     def on_search(
         mode: str,
         text_query: str,
-        ref_image: Image.Image | None,
+        ref_image: str | None,
         lam: float,
         session: SearchSession | None,
         ref_id: str | None,
@@ -917,10 +1301,10 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
         if use_text and not use_img and not text_clean:
             gr.Warning("Enter a text query to search.")
             return _render_search_results(session, ref_id, refine_mode, help_open)
-        if use_img and not use_text and ref_image is None:
+        if use_img and not use_text and not ref_image:
             gr.Warning("Upload or select a reference image to search.")
             return _render_search_results(session, ref_id, refine_mode, help_open)
-        if use_text and use_img and not text_clean and ref_image is None:
+        if use_text and use_img and not text_clean and not ref_image:
             gr.Warning("Provide a text query, a reference image, or both.")
             return _render_search_results(session, ref_id, refine_mode, help_open)
 
@@ -928,7 +1312,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             text_vec = service.encode_text(text_clean) if (use_text and text_clean) else None
             image_vec = None
             active_ref_id = None
-            if use_img and ref_image is not None:
+            if use_img and ref_image:
                 if ref_id and gallery.has_image(ref_id):
                     image_vec = gallery.get_vector(ref_id)
                     active_ref_id = ref_id
@@ -949,60 +1333,67 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
 
         return _render_search_results(session, ref_id, refine_mode, help_open)
 
-    def on_toggle_refine_mode(session: SearchSession | None, refine_mode: bool):
+    def _refine_mode_transition(session: SearchSession, new_mode: bool):
+        has_results = session.q0 is not None
+        active = has_results and new_mode
+        return (
+            active,
+            _grid_and_icon_style_html(session, refine_mode=active),
+            gr.update(visible=has_results and not active),  # results_toolbar
+            gr.update(visible=active),                      # refine_bar
+            _refine_status_html(session),
+            _apply_btn_update(session),
+            gr.update(visible=active),                      # rel_btn
+            gr.update(visible=active),                      # nonrel_btn
+            _refine_toggle_update(session),
+            *_search_lock_updates(active),
+        )
+
+    def on_enter_refine_mode(session: SearchSession | None):
         session = _ensure_session(session)
         if session.q0 is None:
             gr.Warning("Run a search first.")
-            return (
-                False,
-                gr.update(visible=False),
-                _refine_status_html(session),
-                _apply_btn_update(session),
-                gr.update(visible=False),
-                _refine_toggle_update(False),
-            )
-        new_mode = not refine_mode
-        return (
-            new_mode,
-            gr.update(visible=new_mode),
-            _refine_status_html(session),
-            _apply_btn_update(session),
-            gr.update(visible=new_mode),
-            _refine_toggle_update(new_mode),
-        )
+            return _refine_mode_transition(session, False)
+        return _refine_mode_transition(session, True)
 
     def on_exit_refine_mode(session: SearchSession | None):
         session = _ensure_session(session)
-        return (
-            False,
-            gr.update(visible=False),
-            _refine_status_html(session),
-            _apply_btn_update(session),
-            gr.update(visible=False),
-            _refine_toggle_update(False),
-        )
+        return _refine_mode_transition(session, False)
 
     def on_toggle_help_panel(session: SearchSession | None, help_open: bool):
         session = _ensure_session(session)
         if session.q0 is None:
             gr.Warning("Run a search first.")
-            return False, gr.update(visible=False), _help_toggle_update(False)
+            upd = _help_toggle_update(False)
+            return False, gr.update(visible=False), upd, upd
         new_open = not help_open
-        return new_open, gr.update(visible=new_open), _help_toggle_update(new_open)
+        upd = _help_toggle_update(new_open)
+        return new_open, gr.update(visible=new_open), upd, upd
 
     def on_close_help_panel():
-        return False, gr.update(visible=False), _help_toggle_update(False)
+        upd = _help_toggle_update(False)
+        return False, gr.update(visible=False), upd, upd
 
     def _select_photo(session: SearchSession, refine_mode: bool):
         img_id = session.selected_image_id
         if not img_id or not gallery.has_image(img_id):
-            return session, gr.update(visible=False), None, "", gr.update(visible=refine_mode)
+            return (
+                session,
+                _grid_and_icon_style_html(session, refine_mode=refine_mode),
+                gr.update(visible=False),
+                None,
+                "",
+                gr.update(visible=refine_mode),
+                gr.update(visible=refine_mode),
+            )
         img_path = str(gallery.get_image_path(img_id))
         return (
             session,
+            _grid_and_icon_style_html(session, refine_mode=refine_mode),
             gr.update(visible=True),
             img_path,
             _selected_metadata_html(session, gallery),
+            gr.update(visible=refine_mode),
             gr.update(visible=refine_mode),
         )
 
@@ -1013,37 +1404,94 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             session.selected_image_id = session.main_results[idx].image_id
         return _select_photo(session, refine_mode)
 
-    def on_select_explore(evt: gr.SelectData, session: SearchSession | None, refine_mode: bool):
+    def on_select_explore_quick_vote(
+        evt: gr.SelectData,
+        session: SearchSession | None,
+        refine_mode: bool,
+    ):
+        """One-click toggle Relevant directly inside the Improve query results overlay."""
         session = _ensure_session(session)
         idx = int(evt.index)
         if 0 <= idx < len(session.explore_results):
-            session.selected_image_id = session.explore_results[idx].image_id
-        return _select_photo(session, refine_mode)
+            img_id = session.explore_results[idx].image_id
+            if session.judgments.get(img_id) == "relevant":
+                session.undo_judgment(img_id)
+            else:
+                session.set_judgment(img_id, "relevant")
+        return (
+            session,
+            _grid_and_icon_style_html(session, refine_mode=refine_mode),
+            _refine_status_html(session),
+            _apply_btn_update(session),
+            _help_drawer_status_html(session),
+            _help_save_btn_update(session),
+        )
 
-    def on_close_inspector(session: SearchSession | None):
+    def on_save_help_feedback(session: SearchSession | None, refine_mode: bool):
+        """Close the Improve query results drawer while keeping all selected feedback saved."""
+        session = _ensure_session(session)
+        next_refine = True if session.has_pending_judgments() else refine_mode
+        upd = _help_toggle_update(False)
+        return (
+            False,
+            gr.update(visible=False),
+            upd,
+            upd,
+            *_refine_mode_transition(session, next_refine),
+        )
+
+    def on_open_zoom(session: SearchSession | None):
+        session = _ensure_session(session)
+        img_id = session.selected_image_id
+        if not img_id or not gallery.has_image(img_id):
+            return gr.update(visible=False), None, ""
+        img_path = str(gallery.get_image_path(img_id))
+        sim_part = ""
+        for rank, r in enumerate(session.main_results, 1):
+            if r.image_id == img_id:
+                sim_part = f" · Result #{rank} · Similarity to your search: {r.score:.3f}"
+                break
+        caption = f'<div class="cs-lightbox-caption">Image {html.escape(img_id)}{html.escape(sim_part)}</div>'
+        return gr.update(visible=True), img_path, caption
+
+    def on_close_zoom():
+        return gr.update(visible=False), None, ""
+
+    def on_close_inspector(session: SearchSession | None, refine_mode: bool):
         session = _ensure_session(session)
         session.selected_image_id = None
-        return session, gr.update(visible=False), None, ""
+        return (
+            session,
+            _grid_and_icon_style_html(session, refine_mode=refine_mode),
+            gr.update(visible=False),
+            None,
+            "",
+        )
 
-    def on_judge(label: str, session: SearchSession | None):
+    def on_judge_toggle(label: str, session: SearchSession | None, refine_mode: bool):
+        """Toggle a relevance rating on/off (clicking active thumb removes judgment)."""
         session = _ensure_session(session)
-        if not session.selected_image_id:
+        img_id = session.selected_image_id
+        if not img_id:
             gr.Warning("Select an image first.")
         elif session.q0 is None:
             gr.Warning("Run a search first.")
-        elif label == "remove":
-            session.undo_judgment(session.selected_image_id)
+        elif session.judgments.get(img_id) == label:
+            session.undo_judgment(img_id)
         else:
-            session.set_judgment(session.selected_image_id, label)  # type: ignore[arg-type]
+            session.set_judgment(img_id, label)  # type: ignore[arg-type]
 
         return (
             session,
+            _grid_and_icon_style_html(session, refine_mode=refine_mode),
             _selected_metadata_html(session, gallery),
             _refine_status_html(session),
             _apply_btn_update(session),
+            _help_drawer_status_html(session),
+            _help_save_btn_update(session),
         )
 
-    def on_toggle_bookmark(session: SearchSession | None):
+    def on_toggle_bookmark(session: SearchSession | None, refine_mode: bool):
         session = _ensure_session(session)
         if not session.selected_image_id:
             gr.Warning("Select an image first.")
@@ -1051,6 +1499,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             session.toggle_bookmark(session.selected_image_id)
         return (
             session,
+            _grid_and_icon_style_html(session, refine_mode=refine_mode),
             _selected_metadata_html(session, gallery),
             _bookmark_gallery_update(gallery, session),
             _saved_header_html(session),
@@ -1079,8 +1528,8 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
         session.reset_feedback(gallery)
         return _render_search_results(session, ref_id, refine_mode, help_open)
 
-    def on_ref_upload(ref_image: Image.Image | None):
-        has_img = ref_image is not None
+    def on_ref_upload(ref_image: str | None):
+        has_img = bool(ref_image)
         return None, _ref_status_html(None, has_img), gr.update(visible=has_img)
 
     def on_clear_ref():
@@ -1094,32 +1543,28 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             return (
                 session,
                 ref_id,
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
-                gr.update(),
+                *[gr.update() for _ in range(28)],
             )
 
-        img_path = gallery.get_image_path(img_id)
-        with Image.open(img_path) as im:
-            pil_img = im.convert("RGB")
-        mode_vals = _mode_ui_updates(MODE_COMPOSED)
+        img_path = str(gallery.get_image_path(img_id))
+        mode_vals = _mode_ui_updates(MODE_IMAGE)
+        # Always exit refine mode & unlock search stage so user can run their new reference query
         return (
             session,
             img_id,
             *mode_vals,
-            pil_img,
+            img_path,
             _ref_status_html(img_id, True),
             gr.update(visible=True),
             gr.update(selected="tab_search"),
+            False,
+            _grid_and_icon_style_html(session, refine_mode=False),
+            gr.update(visible=session.q0 is not None),
+            gr.update(visible=False),
+            gr.update(visible=False),
+            gr.update(visible=False),
+            _refine_toggle_update(session),
+            *_search_lock_updates(False),
         )
 
     def on_select_saved(evt: gr.SelectData, session: SearchSession | None):
@@ -1158,12 +1603,14 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
 
     initial_session = SearchSession()
 
-    with gr.Blocks(title="Visual Search -- 24125060") as demo:
+    with gr.Blocks(title="Visual Search - 24125060") as demo:
         session_state = gr.State(value=None)
         ref_id_state = gr.State(value=None)
         mode_state = gr.State(value=MODE_TEXT)
         refine_mode_state = gr.State(value=False)
         help_open_state = gr.State(value=False)
+
+        grid_rating_style_html = gr.HTML("", elem_classes=["cs-hidden-style"])
 
         gr.HTML(
             f'<div class="cs-brand">'
@@ -1203,7 +1650,8 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                     with gr.Column(visible=False, elem_classes=["cs-upload-stage"]) as upload_stage:
                         ref_image_input = gr.Image(
                             label="Reference Image",
-                            type="pil",
+                            type="filepath",
+                            format="jpeg",
                             height=220,
                             sources=["upload", "clipboard"],
                         )
@@ -1247,17 +1695,24 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                             elem_classes=["cs-compact-btn"],
                         )
                         help_toggle_btn = gr.Button(
-                            "Help improve your engine",
+                            "View Broader Matches",
                             variant="secondary",
                             icon=_icon("compass"),
                             size="sm",
                             elem_classes=["cs-compact-btn"],
                         )
 
-                # Opt-in Refine / Voting toolbar (single row)
+                # Unified Refine bar (replaces normal toolbar when in Refine mode — single bar!)
                 with gr.Row(visible=False, elem_classes=["cs-refine-bar"], equal_height=False) as refine_bar:
                     refine_status_html = gr.HTML(_refine_status_html(initial_session))
                     with gr.Row(elem_classes=["cs-btn-row"], equal_height=False):
+                        refine_help_toggle_btn = gr.Button(
+                            "View Broader Matches",
+                            variant="secondary",
+                            icon=_icon("compass"),
+                            size="sm",
+                            elem_classes=["cs-compact-btn"],
+                        )
                         apply_refine_btn = gr.Button(
                             "Apply Refinement",
                             variant="secondary",
@@ -1272,52 +1727,56 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                             elem_classes=["cs-compact-btn"],
                         )
                         done_refine_btn = gr.Button(
-                            "Done",
+                            "Exit Refine",
                             variant="secondary",
                             size="sm",
                             elem_classes=["cs-compact-btn"],
                         )
 
-                # Selected Image Inspector (cleared & hidden immediately on reload)
+                # Selected Image Inspector (frozen floating bottom dock; cleared on reload)
                 with gr.Column(visible=False, elem_classes=["cs-inspector"]) as inspector_group:
-                    with gr.Row(equal_height=False):
-                        with gr.Column(scale=1):
+                    with gr.Row(equal_height=False, elem_classes=["cs-inspector-row"]):
+                        with gr.Column(elem_classes=["cs-inspector-thumb-col"]):
                             selected_preview = gr.Image(
                                 label="Selected Image",
                                 show_label=False,
                                 interactive=False,
-                                height=180,
+                                height=104,
                                 elem_classes=["cs-preview-img"],
                             )
-                        with gr.Column(scale=3):
-                            selected_info_html = gr.HTML("")
-                            with gr.Row(visible=False, elem_classes=["cs-btn-row"], equal_height=False) as voting_row:
+                        with gr.Column(scale=4):
+                            selected_info_html = gr.HTML("", container=False)
+                            with gr.Row(elem_classes=["cs-btn-row"], equal_height=False):
                                 rel_btn = gr.Button(
-                                    "Relevant",
+                                    "",
                                     variant="secondary",
                                     icon=_icon("thumbs-up"),
                                     size="sm",
-                                    elem_classes=["cs-compact-btn"],
+                                    visible=False,
+                                    elem_id="cs-btn-up",
+                                    elem_classes=["cs-icon-btn"],
                                 )
                                 nonrel_btn = gr.Button(
-                                    "Not Relevant",
+                                    "",
                                     variant="secondary",
                                     icon=_icon("thumbs-down"),
                                     size="sm",
-                                    elem_classes=["cs-compact-btn"],
+                                    visible=False,
+                                    elem_id="cs-btn-down",
+                                    elem_classes=["cs-icon-btn"],
                                 )
-                                remove_judge_btn = gr.Button(
-                                    "Remove Judgment",
-                                    variant="secondary",
-                                    icon=_icon("remove"),
-                                    size="sm",
-                                    elem_classes=["cs-compact-btn"],
-                                )
-                            with gr.Row(elem_classes=["cs-btn-row"], equal_height=False):
                                 bookmark_btn = gr.Button(
-                                    "Save",
+                                    "",
                                     variant="secondary",
                                     icon=_icon("bookmark"),
+                                    size="sm",
+                                    elem_id="cs-btn-save",
+                                    elem_classes=["cs-icon-btn"],
+                                )
+                                zoom_btn = gr.Button(
+                                    "Zoom",
+                                    variant="secondary",
+                                    icon=_icon("maximize"),
                                     size="sm",
                                     elem_classes=["cs-compact-btn"],
                                 )
@@ -1335,63 +1794,85 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                                     elem_classes=["cs-compact-btn"],
                                 )
 
-                # Main results + slide-in "Help improve your engine" side panel
-                with gr.Row(equal_height=False):
-                    with gr.Column(scale=3):
-                        initial_empty_html = gr.HTML(
-                            '<div class="cs-empty">Search 5,000 COCO photographs by text, reference image, or both.</div>'
-                        )
-                        main_gallery = gr.Gallery(
-                            label="Results",
-                            show_label=False,
-                            columns=5,
-                            rows=2,
-                            height="auto",
-                            object_fit="cover",
-                            allow_preview=False,
-                            visible=False,
-                            elem_classes=["cs-gallery"],
-                        )
+                # Full-width main results grid (never squished by the Help overlay)
+                initial_empty_html = gr.HTML(
+                    '<div class="cs-empty">Search 5,000 COCO photographs by text, reference image, or both.</div>'
+                )
+                loading_skeleton_html = gr.HTML(
+                    '<div class="cs-skeleton-grid">'
+                    + "".join('<div class="cs-skeleton-tile"></div>' for _ in range(10))
+                    + "</div>",
+                    visible=False,
+                    container=False,
+                    elem_classes=["cs-skeleton-wrap"],
+                )
+                main_gallery = gr.Gallery(
+                    label="Results",
+                    show_label=False,
+                    columns=5,
+                    rows=7,
+                    height="auto",
+                    object_fit="cover",
+                    allow_preview=False,
+                    visible=False,
+                    elem_classes=["cs-gallery", "cs-main-gallery"],
+                )
 
-                    with gr.Column(scale=2, visible=False, elem_classes=["cs-side-panel"]) as side_panel:
-                        with gr.Row(elem_classes=["cs-side-header"], equal_height=False):
-                            gr.HTML(
-                                '<div class="cs-side-title">Help improve your engine</div>'
-                                '<div class="cs-side-sub">Diverse candidates from ranks 11-60. Click any photo to inspect, rate, or save.</div>'
-                            )
-                            close_help_btn = gr.Button(
-                                "Close",
-                                variant="secondary",
-                                size="sm",
-                                elem_classes=["cs-compact-btn"],
-                            )
-                        explore_gallery = gr.Gallery(
-                            label="Help improve your engine",
-                            show_label=False,
-                            columns=2,
-                            rows=3,
-                            height="auto",
-                            object_fit="cover",
-                            allow_preview=False,
-                            elem_classes=["cs-gallery"],
+                # Fixed right slide-in overlay drawer ("Broader Matches")
+                with gr.Column(visible=False, elem_classes=["cs-side-panel"]) as side_panel:
+                    with gr.Row(elem_classes=["cs-side-header"], equal_height=False):
+                        gr.HTML(
+                            '<div class="cs-side-title">Broader Matches</div>'
+                            '<div class="cs-side-sub">Diverse candidates ranked further down (41–120). Click any that match what you had in mind to bring similar photos to the top. Click again to unselect, then save feedback.</div>'
+                        )
+                        close_help_btn = gr.Button(
+                            "Close",
+                            variant="secondary",
+                            size="sm",
+                            elem_classes=["cs-compact-btn"],
+                        )
+                    explore_gallery = gr.Gallery(
+                        label="Broader Matches",
+                        show_label=False,
+                        columns=2,
+                        rows=3,
+                        height="auto",
+                        object_fit="cover",
+                        allow_preview=False,
+                        elem_classes=["cs-gallery", "cs-explore-gallery"],
+                    )
+                    with gr.Row(elem_classes=["cs-side-footer"], equal_height=False):
+                        help_status_html = gr.HTML(_help_drawer_status_html(initial_session))
+                        help_save_btn = gr.Button(
+                            "Save Feedback",
+                            variant="secondary",
+                            size="sm",
+                            elem_classes=["cs-compact-btn"],
                         )
 
             # ── TAB 2: SAVED COLLECTION ──────────────────────────────────────
             with gr.Tab("Saved Collection", id="tab_saved"):
                 saved_header_html = gr.HTML(_saved_header_html(initial_session))
                 with gr.Column(visible=False, elem_classes=["cs-inspector"]) as saved_inspector:
-                    with gr.Row(equal_height=False):
-                        with gr.Column(scale=1):
+                    with gr.Row(equal_height=False, elem_classes=["cs-inspector-row"]):
+                        with gr.Column(elem_classes=["cs-inspector-thumb-col"]):
                             saved_preview = gr.Image(
                                 label="Saved Image",
                                 show_label=False,
                                 interactive=False,
-                                height=180,
+                                height=104,
                                 elem_classes=["cs-preview-img"],
                             )
-                        with gr.Column(scale=3):
-                            saved_info_html = gr.HTML("")
+                        with gr.Column(scale=4):
+                            saved_info_html = gr.HTML("", container=False)
                             with gr.Row(elem_classes=["cs-btn-row"], equal_height=False):
+                                saved_zoom_btn = gr.Button(
+                                    "Zoom",
+                                    variant="secondary",
+                                    icon=_icon("maximize"),
+                                    size="sm",
+                                    elem_classes=["cs-compact-btn"],
+                                )
                                 saved_use_ref_btn = gr.Button(
                                     "Use as Reference",
                                     variant="primary",
@@ -1418,6 +1899,24 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                     elem_classes=["cs-gallery", "cs-saved-gallery"],
                 )
 
+        # Fullscreen Zoom Lightbox Modal (shared across Search & Saved Collection)
+        with gr.Column(visible=False, elem_classes=["cs-lightbox"]) as zoom_modal:
+            with gr.Column(elem_classes=["cs-lightbox-inner"]):
+                with gr.Row(elem_classes=["cs-lightbox-bar"], equal_height=False):
+                    zoom_caption_html = gr.HTML("", container=False)
+                    close_zoom_btn = gr.Button(
+                        "Close",
+                        variant="secondary",
+                        size="sm",
+                        elem_classes=["cs-compact-btn"],
+                    )
+                zoom_image = gr.Image(
+                    label="Zoomed Image",
+                    show_label=False,
+                    interactive=False,
+                    elem_classes=["cs-lightbox-img"],
+                )
+
         # ── EVENT WIRING ─────────────────────────────────────────────────────
         mode_outputs = [
             mode_state,
@@ -1429,17 +1928,38 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             image_search_btn_wrap,
             lambda_slider,
         ]
-        mode_text_btn.click(fn=lambda: _mode_ui_updates(MODE_TEXT), outputs=mode_outputs)
-        mode_image_btn.click(fn=lambda: _mode_ui_updates(MODE_IMAGE), outputs=mode_outputs)
-        mode_comp_btn.click(fn=lambda: _mode_ui_updates(MODE_COMPOSED), outputs=mode_outputs)
+        mode_text_btn.click(fn=lambda: _mode_ui_updates(MODE_TEXT), outputs=mode_outputs, show_progress="hidden")
+        mode_image_btn.click(fn=lambda: _mode_ui_updates(MODE_IMAGE), outputs=mode_outputs, show_progress="hidden")
+        mode_comp_btn.click(fn=lambda: _mode_ui_updates(MODE_COMPOSED), outputs=mode_outputs, show_progress="hidden")
 
-        loading_clear_outputs = [inspector_group, selected_preview, selected_info_html]
+        loading_clear_outputs = [
+            inspector_group,
+            selected_preview,
+            selected_info_html,
+            grid_rating_style_html,
+            initial_empty_html,
+            main_gallery,
+            loading_skeleton_html,
+        ]
+
+        search_lock_outputs = [
+            mode_text_btn,
+            mode_image_btn,
+            mode_comp_btn,
+            text_input,
+            search_btn,
+            ref_image_input,
+            clear_ref_btn,
+            image_search_btn,
+            lambda_slider,
+        ]
 
         search_outputs = [
             session_state,
             ref_id_state,
             refine_mode_state,
             help_open_state,
+            grid_rating_style_html,
             results_toolbar,
             toolbar_summary_html,
             refine_bar,
@@ -1448,15 +1968,21 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             inspector_group,
             selected_preview,
             selected_info_html,
-            voting_row,
+            rel_btn,
+            nonrel_btn,
             initial_empty_html,
+            loading_skeleton_html,
             main_gallery,
             side_panel,
             explore_gallery,
+            help_status_html,
+            help_save_btn,
             bookmarks_gallery,
             saved_header_html,
             help_toggle_btn,
+            refine_help_toggle_btn,
             refine_toggle_btn,
+            *search_lock_outputs,
         ]
         search_inputs = [
             mode_state,
@@ -1469,97 +1995,170 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             help_open_state,
         ]
 
-        search_btn.click(fn=on_start_loading, outputs=loading_clear_outputs).then(
-            fn=on_search, inputs=search_inputs, outputs=search_outputs
+        search_btn.click(fn=on_start_loading, outputs=loading_clear_outputs, show_progress="hidden").then(
+            fn=on_search, inputs=search_inputs, outputs=search_outputs, show_progress="hidden"
         )
-        text_input.submit(fn=on_start_loading, outputs=loading_clear_outputs).then(
-            fn=on_search, inputs=search_inputs, outputs=search_outputs
+        text_input.submit(fn=on_start_loading, outputs=loading_clear_outputs, show_progress="hidden").then(
+            fn=on_search, inputs=search_inputs, outputs=search_outputs, show_progress="hidden"
         )
-        image_search_btn.click(fn=on_start_loading, outputs=loading_clear_outputs).then(
-            fn=on_search, inputs=search_inputs, outputs=search_outputs
+        image_search_btn.click(fn=on_start_loading, outputs=loading_clear_outputs, show_progress="hidden").then(
+            fn=on_search, inputs=search_inputs, outputs=search_outputs, show_progress="hidden"
         )
 
-        ref_image_input.upload(
+        ref_image_input.input(
             fn=on_ref_upload,
             inputs=[ref_image_input],
             outputs=[ref_id_state, ref_status_html, clear_ref_btn],
+            show_progress="hidden",
         )
         ref_image_input.clear(
             fn=on_clear_ref,
             outputs=[ref_image_input, ref_id_state, ref_status_html, clear_ref_btn],
+            show_progress="hidden",
         )
         clear_ref_btn.click(
             fn=on_clear_ref,
             outputs=[ref_image_input, ref_id_state, ref_status_html, clear_ref_btn],
+            show_progress="hidden",
         )
 
-        refine_toggle_outputs = [
+        refine_transition_outputs = [
             refine_mode_state,
+            grid_rating_style_html,
+            results_toolbar,
             refine_bar,
             refine_status_html,
             apply_refine_btn,
-            voting_row,
+            rel_btn,
+            nonrel_btn,
             refine_toggle_btn,
+            *search_lock_outputs,
         ]
         refine_toggle_btn.click(
-            fn=on_toggle_refine_mode,
-            inputs=[session_state, refine_mode_state],
-            outputs=refine_toggle_outputs,
+            fn=on_enter_refine_mode,
+            inputs=[session_state],
+            outputs=refine_transition_outputs,
+            show_progress="hidden",
         )
         done_refine_btn.click(
             fn=on_exit_refine_mode,
             inputs=[session_state],
-            outputs=refine_toggle_outputs,
+            outputs=refine_transition_outputs,
+            show_progress="hidden",
         )
 
-        help_toggle_outputs = [help_open_state, side_panel, help_toggle_btn]
+        help_toggle_outputs = [help_open_state, side_panel, help_toggle_btn, refine_help_toggle_btn]
         help_toggle_btn.click(
             fn=on_toggle_help_panel,
             inputs=[session_state, help_open_state],
             outputs=help_toggle_outputs,
+            show_progress="hidden",
+        )
+        refine_help_toggle_btn.click(
+            fn=on_toggle_help_panel,
+            inputs=[session_state, help_open_state],
+            outputs=help_toggle_outputs,
+            show_progress="hidden",
         )
         close_help_btn.click(
             fn=on_close_help_panel,
             outputs=help_toggle_outputs,
+            show_progress="hidden",
         )
 
         select_outputs = [
             session_state,
+            grid_rating_style_html,
             inspector_group,
             selected_preview,
             selected_info_html,
-            voting_row,
+            rel_btn,
+            nonrel_btn,
         ]
         main_gallery.select(
             fn=on_select_main,
             inputs=[session_state, refine_mode_state],
             outputs=select_outputs,
+            show_progress="hidden",
         )
         explore_gallery.select(
-            fn=on_select_explore,
+            fn=on_select_explore_quick_vote,
             inputs=[session_state, refine_mode_state],
-            outputs=select_outputs,
+            outputs=[
+                session_state,
+                grid_rating_style_html,
+                refine_status_html,
+                apply_refine_btn,
+                help_status_html,
+                help_save_btn,
+            ],
+            show_progress="hidden",
+        )
+        help_save_btn.click(
+            fn=on_save_help_feedback,
+            inputs=[session_state, refine_mode_state],
+            outputs=[
+                help_open_state,
+                side_panel,
+                help_toggle_btn,
+                refine_help_toggle_btn,
+                *refine_transition_outputs,
+            ],
+            show_progress="hidden",
         )
         close_inspector_btn.click(
             fn=on_close_inspector,
+            inputs=[session_state, refine_mode_state],
+            outputs=[session_state, grid_rating_style_html, inspector_group, selected_preview, selected_info_html],
+            show_progress="hidden",
+        )
+
+        zoom_outputs = [zoom_modal, zoom_image, zoom_caption_html]
+        zoom_btn.click(
+            fn=on_open_zoom,
             inputs=[session_state],
-            outputs=[session_state, inspector_group, selected_preview, selected_info_html],
+            outputs=zoom_outputs,
+            show_progress="hidden",
+        )
+        saved_zoom_btn.click(
+            fn=on_open_zoom,
+            inputs=[session_state],
+            outputs=zoom_outputs,
+            show_progress="hidden",
+        )
+        close_zoom_btn.click(
+            fn=on_close_zoom,
+            outputs=zoom_outputs,
+            show_progress="hidden",
         )
 
         judge_outputs = [
             session_state,
+            grid_rating_style_html,
             selected_info_html,
             refine_status_html,
             apply_refine_btn,
+            help_status_html,
+            help_save_btn,
         ]
-        rel_btn.click(fn=lambda s: on_judge("relevant", s), inputs=[session_state], outputs=judge_outputs)
-        nonrel_btn.click(fn=lambda s: on_judge("non_relevant", s), inputs=[session_state], outputs=judge_outputs)
-        remove_judge_btn.click(fn=lambda s: on_judge("remove", s), inputs=[session_state], outputs=judge_outputs)
+        rel_btn.click(
+            fn=lambda s, rm: on_judge_toggle("relevant", s, rm),
+            inputs=[session_state, refine_mode_state],
+            outputs=judge_outputs,
+            show_progress="hidden",
+        )
+        nonrel_btn.click(
+            fn=lambda s, rm: on_judge_toggle("non_relevant", s, rm),
+            inputs=[session_state, refine_mode_state],
+            outputs=judge_outputs,
+            show_progress="hidden",
+        )
 
         bookmark_btn.click(
             fn=on_toggle_bookmark,
-            inputs=[session_state],
-            outputs=[session_state, selected_info_html, bookmarks_gallery, saved_header_html],
+            inputs=[session_state, refine_mode_state],
+            outputs=[session_state, grid_rating_style_html, selected_info_html, bookmarks_gallery, saved_header_html],
+            show_progress="hidden",
         )
 
         use_ref_outputs = [
@@ -1570,33 +2169,46 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             ref_status_html,
             clear_ref_btn,
             top_tabs,
+            refine_mode_state,
+            grid_rating_style_html,
+            results_toolbar,
+            refine_bar,
+            rel_btn,
+            nonrel_btn,
+            refine_toggle_btn,
+            *search_lock_outputs,
         ]
         use_ref_btn.click(
             fn=on_use_as_reference,
             inputs=[session_state, ref_id_state],
             outputs=use_ref_outputs,
+            show_progress="hidden",
         )
         saved_use_ref_btn.click(
             fn=on_use_as_reference,
             inputs=[session_state, ref_id_state],
             outputs=use_ref_outputs,
+            show_progress="hidden",
         )
 
-        apply_refine_btn.click(fn=on_start_loading, outputs=loading_clear_outputs).then(
+        apply_refine_btn.click(fn=on_start_loading, outputs=loading_clear_outputs, show_progress="hidden").then(
             fn=on_apply_refinement,
             inputs=[session_state, ref_id_state, refine_mode_state, help_open_state],
             outputs=search_outputs,
+            show_progress="hidden",
         )
-        reset_btn.click(fn=on_start_loading, outputs=loading_clear_outputs).then(
+        reset_btn.click(fn=on_start_loading, outputs=loading_clear_outputs, show_progress="hidden").then(
             fn=on_reset_feedback,
             inputs=[session_state, ref_id_state, refine_mode_state, help_open_state],
             outputs=search_outputs,
+            show_progress="hidden",
         )
 
         bookmarks_gallery.select(
             fn=on_select_saved,
             inputs=[session_state],
             outputs=[session_state, saved_inspector, saved_preview, saved_info_html],
+            show_progress="hidden",
         )
         saved_remove_btn.click(
             fn=on_remove_saved,
@@ -1609,6 +2221,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                 saved_preview,
                 saved_info_html,
             ],
+            show_progress="hidden",
         )
 
     return demo

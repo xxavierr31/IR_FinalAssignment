@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import numpy as np
 
+from config import RETRIEVAL_CONFIG
 from src.retrieval import GalleryIndex, build_faiss_index, compute_gallery_signature
 from src.session import SearchSession
 
 
-def _make_synthetic_gallery(tmp_path, n: int = 80, dim: int = 16) -> GalleryIndex:
+def _make_synthetic_gallery(tmp_path, n: int = 160, dim: int = 16) -> GalleryIndex:
     rng = np.random.default_rng(42)
     vecs = rng.normal(size=(n, dim)).astype(np.float32)
     vecs /= np.linalg.norm(vecs, axis=1, keepdims=True)
@@ -48,8 +49,8 @@ def test_composed_query_excludes_reference_image(tmp_path):
     assert ref_id not in main_ids
     assert ref_id not in explore_ids
     assert main_ids.isdisjoint(explore_ids)
-    assert len(session.main_results) == 10
-    assert len(session.explore_results) == 6
+    assert len(session.main_results) == RETRIEVAL_CONFIG.main_top_k
+    assert len(session.explore_results) == RETRIEVAL_CONFIG.explore_k
 
 
 def test_feedback_exclusions_undo_no_drift_and_reset_preserves_bookmarks(tmp_path):

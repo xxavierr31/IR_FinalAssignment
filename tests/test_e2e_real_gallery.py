@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from config import CACHE_MANIFEST_FILE, MODEL_CONFIG, get_asset_root, get_cache_dir, get_data_dir
+from config import CACHE_MANIFEST_FILE, MODEL_CONFIG, RETRIEVAL_CONFIG, get_asset_root, get_cache_dir, get_data_dir
 from src.retrieval import GalleryIndex
 from src.session import SearchSession
 
@@ -41,8 +41,8 @@ def test_real_gallery_cache_reload_and_retrieval():
     t_vec = encoder.encode_text("a red double decker bus on a city street")
     s_txt = SearchSession()
     s_txt.start_query(gallery, text_vec=t_vec, query_text="a red double decker bus on a city street")
-    assert len(s_txt.main_results) == 10
-    assert len(s_txt.explore_results) == 6
+    assert len(s_txt.main_results) == RETRIEVAL_CONFIG.main_top_k
+    assert len(s_txt.explore_results) == RETRIEVAL_CONFIG.explore_k
     assert s_txt.main_results[0].score > 0.20
 
     # 2. Image-only query using top-1 result

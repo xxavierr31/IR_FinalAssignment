@@ -58,9 +58,9 @@ class RetrievalConfig:
     rocchio_alpha: float = 1.0
     rocchio_beta: float = 0.75
     rocchio_gamma: float = 0.15
-    main_top_k: int = 10
-    explore_pool_start: int = 10  # 0-based index => rank 11
-    explore_pool_end: int = 60    # exclusive => ranks 11..60 (50 items)
+    main_top_k: int = 35
+    explore_pool_start: int = 40  # 0-based index => rank 41
+    explore_pool_end: int = 120   # exclusive => ranks 41..120 (80 lower-ranked items)
     explore_k: int = 6
     mmr_eta: float = 0.7
     norm_eps: float = 1e-12

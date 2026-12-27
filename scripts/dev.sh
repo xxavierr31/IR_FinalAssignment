@@ -119,7 +119,7 @@ cmd_sync() {
   fi
 
   local tmp_tar
-  tmp_tar="$(mktemp /tmp/cs419_src_XXXXXX.tar.gz)"
+  tmp_tar="$(mktemp /tmp/cs419_src_XXXXXX)"
   trap 'rm -f "${tmp_tar:-}"' RETURN
 
   # Collect only source files (include uncommitted edits, exclude data/cache/git/secrets/weights)
@@ -321,24 +321,86 @@ PYEOF
 }
 
 cmd_launch() {
-  cmd_sync
-  cmd_stop_app
-  sleep 1
-  echo "[dev] Launching Gradio app in a fresh Python process on '${SESSION_NAME}'..."
+  if ! session_exists; then
+    echo "[dev] ERROR: Session '${SESSION_NAME}' is not running. Run './scripts/dev.sh start' first." >&2
+    exit 1
+  fi
+
+  local tmp_tar
+  tmp_tar="$(mktemp /tmp/cs419_src_XXXXXX)"
+  trap 'rm -f "${tmp_tar:-}"' RETURN
+
+  local include_paths=()
+  for item in config.py requirements.txt README.md main.ipynb src tests scripts; do
+    if [[ -e "${PROJECT_ROOT}/${item}" ]]; then
+      include_paths+=("${item}")
+    fi
+  done
+
+  COPYFILE_DISABLE=1 tar \
+    --exclude='__pycache__' --exclude='*.pyc' --exclude='*.pyo' \
+    --exclude='.pytest_cache' --exclude='.DS_Store' --exclude='.git' \
+    --exclude='.venv' --exclude='data' --exclude='cache' --exclude='*.zip' \
+    --exclude='*.npy' --exclude='*.index' --exclude='*.pt' --exclude='*.pth' \
+    --exclude='*.safetensors' --exclude='.env*' --exclude='*credentials*.json' \
+    --exclude='*secret*.json' \
+    -czf "${tmp_tar}" -C "${PROJECT_ROOT}" "${include_paths[@]}"
+
+  local archive_kb
+  archive_kb="$(du -k "${tmp_tar}" | awk '{print $1}')"
+  echo "[dev] Uploading source archive (${archive_kb} KB) & relaunching on '${SESSION_NAME}'..."
+  colab upload -s "${SESSION_NAME}" "${tmp_tar}" "${REMOTE_ARCHIVE}"
+
   colab exec -s "${SESSION_NAME}" --timeout 180 --env "DEV_ASSET_ROOT_OVERRIDE=${ASSET_ROOT_OVERRIDE}" <<PYEOF
 $(remote_asset_root_py)
-import os, re, shutil, subprocess, sys, time
+import os, re, shutil, signal, subprocess, sys, tarfile, tempfile, time
 
+archive = "${REMOTE_ARCHIVE}"
+src_dir = "${REMOTE_SRC_DIR}"
+run_dir = "/content/app_run"
 log_path = "${REMOTE_APP_LOG_FILE}"
 pid_path = "${REMOTE_APP_PID_FILE}"
-run_dir = "/content/app_run"
 
-# Snapshot synced source into a dedicated run directory so future sync/test runs
-# never unlink the live app's code or working directory.
+# 1. Stop previous app process
+if os.path.exists(pid_path):
+    try:
+        old_pid = int(open(pid_path).read().strip())
+        os.kill(old_pid, signal.SIGTERM)
+        for _ in range(20):
+            try:
+                os.kill(old_pid, 0)
+                time.sleep(0.2)
+            except ProcessLookupError:
+                break
+        else:
+            os.kill(old_pid, signal.SIGKILL)
+        print(f"[remote] Stopped previous app process (pid={old_pid}).", flush=True)
+    except ProcessLookupError:
+        pass
+    finally:
+        try:
+            os.remove(pid_path)
+        except FileNotFoundError:
+            pass
+
+# 2. Extract fresh source snapshot atomically into app_src and copy to app_run
+staging = tempfile.mkdtemp(prefix="app_src_new_", dir="/content")
+try:
+    with tarfile.open(archive, "r:gz") as tf:
+        tf.extractall(staging, filter="data")
+    if os.path.exists(src_dir):
+        shutil.rmtree(src_dir)
+    os.rename(staging, src_dir)
+    os.remove(archive)
+except Exception:
+    shutil.rmtree(staging, ignore_errors=True)
+    raise
+
 if os.path.exists(run_dir):
     shutil.rmtree(run_dir)
-shutil.copytree("${REMOTE_SRC_DIR}", run_dir)
+shutil.copytree(src_dir, run_dir)
 
+# 3. Launch Gradio in a fresh background Python process
 env = os.environ.copy()
 env["PYTHONUNBUFFERED"] = "1"
 env["PYTHONPATH"] = run_dir + (":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
