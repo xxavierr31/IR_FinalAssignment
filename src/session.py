@@ -30,6 +30,7 @@ class SearchSession:
     round_num: int = 0
     main_results: list[SearchResult] = field(default_factory=list)
     explore_results: list[SearchResult] = field(default_factory=list)
+    explore_remaining_count: int = 0
     selected_image_id: str | None = None
     bookmarks: list[str] = field(default_factory=list)
     status_message: str = "Enter a text query and/or upload a reference image to begin searching."
@@ -51,6 +52,7 @@ class SearchSession:
         if self.q_current is None:
             self.main_results = []
             self.explore_results = []
+            self.explore_remaining_count = 0
             return
 
         ranked = gallery.search(self.q_current, top_k=None, exclude_ids=exclude_ids)
@@ -66,6 +68,44 @@ class SearchSession:
             k=RETRIEVAL_CONFIG.explore_k,
             eta=RETRIEVAL_CONFIG.mmr_eta,
         )
+        self.explore_remaining_count = max(0, len(explore_pool) - len(self.explore_results))
+
+    def load_more_explore(
+        self,
+        gallery: GalleryIndex,
+        batch_size: int = RETRIEVAL_CONFIG.explore_k,
+    ) -> int:
+        """Append up to batch_size additional diverse MMR candidates from ranks 41-120."""
+        if self.q_current is None:
+            self.explore_remaining_count = 0
+            return 0
+
+        # Use the same exclusions as the current search round (applied judgments + ref image),
+        # plus filter out already-shown explore items so existing green selections stay intact.
+        base_excluded: set[str] = set(self.applied_judgments.keys())
+        if self.query_mode == "composed" and self.query_image_id is not None:
+            base_excluded.add(self.query_image_id)
+
+        ranked = gallery.search(self.q_current, top_k=None, exclude_ids=base_excluded)
+        explore_pool = ranked[
+            RETRIEVAL_CONFIG.explore_pool_start : RETRIEVAL_CONFIG.explore_pool_end
+        ]
+        already_shown = {r.image_id for r in self.explore_results}
+        remaining_pool = [c for c in explore_pool if c.image_id not in already_shown]
+        if not remaining_pool:
+            self.explore_remaining_count = 0
+            return 0
+
+        more = select_mmr_exploration(
+            query_vec=self.q_current,
+            candidates=remaining_pool,
+            embeddings=gallery.embeddings,
+            k=batch_size,
+            eta=RETRIEVAL_CONFIG.mmr_eta,
+        )
+        self.explore_results.extend(more)
+        self.explore_remaining_count = max(0, len(remaining_pool) - len(more))
+        return len(more)
 
     def start_query(
         self,

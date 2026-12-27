@@ -43,3 +43,6 @@ tmp/
 .ipynb_checkpoints/
 .DS_Store
 Thumbs.db
+
+# Local personal developer notes
+COLAB_CHEATSHEET.md
