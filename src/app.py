@@ -87,17 +87,30 @@ APP_THEME = gr.themes.Monochrome(
     block_label_text_size="12px",
     block_label_text_weight="600",
     block_shadow="none",
+    shadow_drop="none",
+    shadow_drop_lg="none",
+    shadow_inset="none",
+    shadow_spread="0px",
+    shadow_spread_dark="0px",
     button_primary_background_fill="#111827",
     button_primary_background_fill_hover="#1f2937",
     button_primary_text_color="#ffffff",
     button_primary_border_color="#111827",
+    button_primary_shadow="none",
+    button_primary_shadow_hover="none",
+    button_primary_shadow_active="none",
     button_secondary_background_fill="#ffffff",
     button_secondary_background_fill_hover="#f3f4f6",
     button_secondary_text_color="#111827",
     button_secondary_border_color="#d1d5db",
+    button_secondary_shadow="none",
+    button_secondary_shadow_hover="none",
+    button_secondary_shadow_active="none",
     input_background_fill="#ffffff",
     input_border_color="#d1d5db",
     input_border_color_focus="#111827",
+    input_shadow="none",
+    input_shadow_focus="none",
     slider_color="#111827",
 )
 
@@ -112,13 +125,30 @@ APP_CSS = """
   to   { opacity: 1; transform: translateX(0); }
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 /* Hide Gradio footer clutter */
 footer { display: none !important; }
 
 .gradio-container {
-  max-width: 1360px !important;
+  width: 100% !important;
+  max-width: 1320px !important;
   margin: 0 auto !important;
   padding: 20px 24px 48px 24px !important;
+  box-sizing: border-box !important;
+}
+
+/* Lock top-level layout and tabs to identical full width so switching tabs never jumps */
+.gradio-container .main,
+.gradio-container .wrap,
+.tabs,
+.tabs > .tab-nav,
+.tabitem {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
 }
 
 /* Editorial brand header */
@@ -224,6 +254,24 @@ footer { display: none !important; }
 }
 .dark .cs-mode-bar button.secondary { color: #9ca3af !important; }
 
+/* Strip Gradio's default glowy box-shadows & focus rings on all buttons & inputs */
+button,
+button.primary,
+button.secondary,
+button:hover,
+button:focus,
+button:focus-visible,
+textarea,
+input[type="text"],
+textarea:focus,
+input[type="text"]:focus,
+.gr-box,
+.gr-input,
+.input-container {
+  box-shadow: none !important;
+  outline: none !important;
+}
+
 /* Single-row search input + Search button */
 .cs-query-row {
   flex-wrap: nowrap !important;
@@ -239,9 +287,28 @@ footer { display: none !important; }
   min-width: 0 !important;
   width: auto !important;
 }
+/* Remove Gradio's outer rectangular wrapper frame around the pill search input */
+.cs-query-row > *:first-child,
+.cs-query-row > *:first-child > *,
+.cs-query-row .form,
+.cs-query-row .block,
+.cs-query-row .wrap,
+.cs-query-row label,
+.cs-query-row .input-container,
+.cs-query-row .container {
+  border: none !important;
+  outline: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 999px !important;
+}
 .cs-query-row textarea,
 .cs-query-row input[type="text"] {
   border-radius: 999px !important;
+  border: 1px solid #d1d5db !important;
+  background: #ffffff !important;
   padding: 11px 20px !important;
   font-size: 0.94rem !important;
   height: 46px !important;
@@ -249,7 +316,22 @@ footer { display: none !important; }
   white-space: nowrap !important;
   overflow: hidden !important;
   resize: none !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05) !important;
+  box-shadow: none !important;
+  transition: border-color 0.15s ease !important;
+}
+.cs-query-row textarea:focus,
+.cs-query-row input[type="text"]:focus {
+  border-color: #111827 !important;
+  box-shadow: none !important;
+}
+.dark .cs-query-row textarea,
+.dark .cs-query-row input[type="text"] {
+  background: #111827 !important;
+  border-color: #374151 !important;
+}
+.dark .cs-query-row textarea:focus,
+.dark .cs-query-row input[type="text"]:focus {
+  border-color: #f9fafb !important;
 }
 .cs-search-btn {
   border-radius: 999px !important;
