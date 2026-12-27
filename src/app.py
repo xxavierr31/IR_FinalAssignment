@@ -385,10 +385,12 @@ input[type="text"]:focus,
 }
 .cs-img-search-wrap button {
   border-radius: 999px !important;
-  height: 40px !important;
-  padding: 0 24px !important;
+  height: 36px !important;
+  padding: 0 18px !important;
   width: auto !important;
-  min-width: 180px !important;
+  min-width: 148px !important;
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
   margin: 0 auto !important;
 }
 
@@ -1073,10 +1075,11 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
         return _render_search_results(session, ref_id, refine_mode, help_open)
 
     def on_ref_upload(ref_image: Image.Image | None):
-        return None, _ref_status_html(None, ref_image is not None)
+        has_img = ref_image is not None
+        return None, _ref_status_html(None, has_img), gr.update(visible=has_img)
 
     def on_clear_ref():
-        return None, None, _ref_status_html(None, False)
+        return None, None, _ref_status_html(None, False), gr.update(visible=False)
 
     def on_use_as_reference(session: SearchSession | None, ref_id: str | None):
         session = _ensure_session(session)
@@ -1086,6 +1089,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             return (
                 session,
                 ref_id,
+                gr.update(),
                 gr.update(),
                 gr.update(),
                 gr.update(),
@@ -1109,6 +1113,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             *mode_vals,
             pil_img,
             _ref_status_html(img_id, True),
+            gr.update(visible=True),
             gr.update(selected="tab_search"),
         )
 
@@ -1203,6 +1208,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                                 "Clear",
                                 variant="secondary",
                                 size="sm",
+                                visible=False,
                                 elem_classes=["cs-compact-btn"],
                             )
 
@@ -1211,6 +1217,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                                 "Search by Image",
                                 variant="primary",
                                 icon=_icon("search"),
+                                size="sm",
                             )
 
                         lambda_slider = gr.Slider(
@@ -1469,15 +1476,15 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
         ref_image_input.upload(
             fn=on_ref_upload,
             inputs=[ref_image_input],
-            outputs=[ref_id_state, ref_status_html],
+            outputs=[ref_id_state, ref_status_html, clear_ref_btn],
         )
         ref_image_input.clear(
             fn=on_clear_ref,
-            outputs=[ref_image_input, ref_id_state, ref_status_html],
+            outputs=[ref_image_input, ref_id_state, ref_status_html, clear_ref_btn],
         )
         clear_ref_btn.click(
             fn=on_clear_ref,
-            outputs=[ref_image_input, ref_id_state, ref_status_html],
+            outputs=[ref_image_input, ref_id_state, ref_status_html, clear_ref_btn],
         )
 
         refine_toggle_outputs = [
@@ -1555,6 +1562,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             *mode_outputs,
             ref_image_input,
             ref_status_html,
+            clear_ref_btn,
             top_tabs,
         ]
         use_ref_btn.click(
