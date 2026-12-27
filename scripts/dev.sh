@@ -26,19 +26,44 @@ REMOTE_APP_LOG_FILE="/tmp/imagesearch_app.log"
 ASSET_ROOT_OVERRIDE="${COLAB_ASSET_ROOT:-}"
 
 # Helper: build a remote Python snippet that resolves IMAGESEARCH_ASSET_ROOT.
-# Uses COLAB_ASSET_ROOT if provided, else Drive if mounted, else /content/imagesearch_assets.
+# Uses COLAB_ASSET_ROOT if provided; otherwise uses fast local VM SSD
+# (/content/imagesearch_assets) and hydrates cache/ + data/val2017/ from
+# Google Drive (/content/drive/MyDrive/CS419_ImageSearch_Assets) if mounted.
 remote_asset_root_py() {
   cat <<'PYEOF'
-import os
+import os, shutil, zipfile
+from pathlib import Path
+
 override = os.environ.get("DEV_ASSET_ROOT_OVERRIDE", "").strip()
+drive_assets = Path("/content/drive/MyDrive/CS419_ImageSearch_Assets")
+
 if override:
-    asset_root = override
-elif os.path.isdir("/content/drive/MyDrive"):
-    asset_root = "/content/drive/MyDrive/CS419_ImageSearch_Assets"
+    asset_root = Path(override)
 else:
-    asset_root = "/content/imagesearch_assets"
-os.makedirs(asset_root, exist_ok=True)
-os.environ["IMAGESEARCH_ASSET_ROOT"] = asset_root
+    asset_root = Path("/content/imagesearch_assets")
+    if drive_assets.is_dir():
+        # Hydrate cache files from Drive if missing locally
+        local_cache = asset_root / "cache"
+        drive_cache = drive_assets / "cache"
+        if drive_cache.is_dir():
+            local_cache.mkdir(parents=True, exist_ok=True)
+            for fname in ("embeddings.npy", "gallery.index", "metadata.json", "manifest.json"):
+                src = drive_cache / fname
+                dst = local_cache / fname
+                if src.is_file() and not dst.is_file():
+                    shutil.copy2(src, dst)
+        # Hydrate val2017 images onto fast local SSD from Drive archive if missing
+        local_val = asset_root / "data" / "val2017"
+        drive_zip = drive_assets / "data" / "val2017.zip"
+        existing = len(list(local_val.glob("*.jpg"))) if local_val.is_dir() else 0
+        if existing < 5000 and drive_zip.is_file():
+            print(f"[remote] Hydrating val2017 from Drive archive -> {local_val} ...", flush=True)
+            (asset_root / "data").mkdir(parents=True, exist_ok=True)
+            with zipfile.ZipFile(drive_zip, "r") as zf:
+                zf.extractall(asset_root / "data")
+
+asset_root.mkdir(parents=True, exist_ok=True)
+os.environ["IMAGESEARCH_ASSET_ROOT"] = str(asset_root)
 PYEOF
 }
 
