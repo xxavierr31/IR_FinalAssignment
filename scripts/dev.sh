@@ -302,19 +302,26 @@ cmd_launch() {
   echo "[dev] Launching Gradio app in a fresh Python process on '${SESSION_NAME}'..."
   colab exec -s "${SESSION_NAME}" --timeout 180 --env "DEV_ASSET_ROOT_OVERRIDE=${ASSET_ROOT_OVERRIDE}" <<PYEOF
 $(remote_asset_root_py)
-import os, re, subprocess, sys, time
+import os, re, shutil, subprocess, sys, time
 
 log_path = "${REMOTE_APP_LOG_FILE}"
 pid_path = "${REMOTE_APP_PID_FILE}"
+run_dir = "/content/app_run"
+
+# Snapshot synced source into a dedicated run directory so future sync/test runs
+# never unlink the live app's code or working directory.
+if os.path.exists(run_dir):
+    shutil.rmtree(run_dir)
+shutil.copytree("${REMOTE_SRC_DIR}", run_dir)
 
 env = os.environ.copy()
 env["PYTHONUNBUFFERED"] = "1"
-env["PYTHONPATH"] = "${REMOTE_SRC_DIR}" + (":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+env["PYTHONPATH"] = run_dir + (":" + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
 
 log_f = open(log_path, "w")
 proc = subprocess.Popen(
     [sys.executable, "-u", "-m", "src.app", "--share"],
-    cwd="${REMOTE_SRC_DIR}",
+    cwd="/content",
     env=env,
     stdout=log_f,
     stderr=subprocess.STDOUT,
