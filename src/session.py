@@ -125,11 +125,8 @@ class SearchSession:
             raise ValueError(f"Invalid judgment label: {label!r}")
         self.judgments[image_id] = label
         pos_cnt, neg_cnt = self.judgment_counts()
-        nice = "Relevant" if label == "relevant" else "Non-Relevant"
-        self.status_message = (
-            f"Marked {image_id} as {nice}. Judgments: +{pos_cnt} / -{neg_cnt}. "
-            "Click 'Refine Search' to apply."
-        )
+        nice = "Relevant" if label == "relevant" else "Not Relevant"
+        self.status_message = f"Marked {image_id} as {nice} (+{pos_cnt} / -{neg_cnt})."
         return self.status_message
 
     def undo_judgment(self, image_id: str) -> str:
