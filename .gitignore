@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Project data, caches, and model weights (large or generated)
+data/
+cache/
+*.npy
+*.index
+*.faiss
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.ckpt
+
+# Submission and temporary archives
+*.zip
+*.tar.gz
+dist/
+build/
+tmp/
+*.log
+
+# Environment and secrets
+.env
+.env.*
+*.pem
+*.key
+*credentials*.json
+*secret*.json
+.colab-cli-oauth-config.json
+
+# Notebooks checkpoints & OS
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db

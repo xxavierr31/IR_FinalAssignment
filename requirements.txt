@@ -1,0 +1,11 @@
+# Tested core dependencies for CS419 Interactive Multimodal Image Search
+# Note: On Google Colab, torch/torchvision/numpy/pillow are preinstalled.
+numpy>=1.26.0
+Pillow>=10.0.0
+torch>=2.1.0
+transformers>=4.40.0
+faiss-cpu>=1.8.0
+gradio>=4.44.0
+requests>=2.31.0
+tqdm>=4.66.0
+pytest>=8.0.0
