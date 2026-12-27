@@ -720,6 +720,11 @@ def _bookmark_gallery_items(
     return items
 
 
+def _bookmark_gallery_update(gallery: GalleryIndex, session: SearchSession):
+    items = _bookmark_gallery_items(gallery, session)
+    return gr.update(value=items, visible=len(items) > 0)
+
+
 def _toolbar_summary_html(session: SearchSession) -> str:
     if session.q0 is None:
         return ""
@@ -887,7 +892,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             gr.update(value=_gallery_items(session.main_results, gallery, "#"), visible=has_results),
             gr.update(visible=has_results and help_open),
             _gallery_items(session.explore_results, gallery, "S"),
-            _bookmark_gallery_items(gallery, session),
+            _bookmark_gallery_update(gallery, session),
             _saved_header_html(session),
             _help_toggle_update(help_open),
             _refine_toggle_update(refine_mode),
@@ -1047,7 +1052,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
         return (
             session,
             _selected_metadata_html(session, gallery),
-            _bookmark_gallery_items(gallery, session),
+            _bookmark_gallery_update(gallery, session),
             _saved_header_html(session),
         )
 
@@ -1144,7 +1149,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
             gr.Warning("Select a saved image first.")
         return (
             session,
-            _bookmark_gallery_items(gallery, session),
+            _bookmark_gallery_update(gallery, session),
             _saved_header_html(session),
             gr.update(visible=False),
             None,
@@ -1153,7 +1158,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
 
     initial_session = SearchSession()
 
-    with gr.Blocks(title="Visual Search — CS419") as demo:
+    with gr.Blocks(title="Visual Search -- 24125060") as demo:
         session_state = gr.State(value=None)
         ref_id_state = gr.State(value=None)
         mode_state = gr.State(value=MODE_TEXT)
@@ -1162,7 +1167,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
 
         gr.HTML(
             f'<div class="cs-brand">'
-            f'<div class="cs-brand-title">Visual Search</div>'
+            f'<div class="cs-brand-title">APCSearch Extended</div>'
             f'<div class="cs-brand-sub">{len(gallery):,} COCO photographs · CLIP ViT-L/14</div>'
             f"</div>"
         )
@@ -1409,6 +1414,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                     height="auto",
                     object_fit="cover",
                     allow_preview=False,
+                    visible=False,
                     elem_classes=["cs-gallery", "cs-saved-gallery"],
                 )
 
