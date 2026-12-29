@@ -239,6 +239,7 @@ starting $S$ with the highest-similarity item in the pool and loading additional
 
 \subsection{Interactive Workflow}
 
+A video demonstration of the live system is available at \url{https://youtu.be/BNZxvKsV3V8}.
 \begin{enumerate}\setlength{\itemsep}{2pt}\setlength{\parsep}{0pt}
   \item \textbf{Query:} Select \emph{Text}, \emph{Image}, or \emph{Image + Text}, enter text and/or supply a reference image, optionally adjust the Modality Balance slider ($\lambda$), and run the search.
   \item \textbf{Browse and curate:} Inspect ranked results in the main grid; optionally bookmark images to the \emph{Saved Collection} or click \emph{Use as Reference} to chain a follow-up visual or composed search.
@@ -252,7 +253,7 @@ starting $S$ with the highest-similarity item in the pool and loading additional
 \begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parsep}{0pt}
   \item Open \code{main.ipynb} in Colab (T4 GPU optional; CPU runs the same model and cache).
   \item Upload \code{apcsearch\_code.zip} to \code{/content/} beforehand, or upload it when Cell~1 prompts.
-  \item Run all cells to install \code{requirements.txt}, download the public NLVR2 Parquet splits on first run, validate the bundled \code{cache/} without re-encoding, and launch Gradio.
+  \item Run all cells to install \code{requirements.txt}, download the public NLVR2 Parquet splits on first run, validate the bundled \code{cache/} (rebuilding \code{gallery.index} from \code{embeddings.npy} in milliseconds without re-encoding), and launch Gradio. Keep the Colab runtime connected while using the Gradio link (disconnecting stops the backend server).
 \end{enumerate}
 
 \textbf{Local Execution.} First launch requires internet access for NLVR2 and \code{MMRet-large} (see \code{README.md} for full commands and \code{IMAGESEARCH\_ASSET\_ROOT}):
@@ -278,8 +279,8 @@ Offline gallery encoding is executed once and shipped in \code{cache/}, so inter
 \midrule
 Gallery Size & 6,720 unique photos & Deduplicated from 4 balanced NLVR2 Parquet splits (0 unreadable). \\
 Offline Indexing (One-Time) & 173.7\,s ($\approx 38.7$\,img/s) & Precomputed once on Colab T4 GPU (fp16 autocast, batch size 64); bypassed on startup via bundled cache. \\
-Precomputed Cache & 40.1\,MB uncompressed & \code{embeddings.npy} (19.7\,MB), \code{gallery.index} (19.7\,MB), \code{metadata.json} (718\,KB), \code{manifest.json} (712\,B). \\
-Code + Cache Archive & 34.4\,MB & \code{apcsearch\_code.zip} (source, notebook, requirements, validated cache; raw images downloaded on demand). \\
+Bundled Cache & 20.4\,MB uncompressed & \code{embeddings.npy} (19.7\,MB), \code{metadata.json} (718\,KB), \code{manifest.json} (712\,B); \code{gallery.index} is rebuilt in milliseconds on startup. \\
+Code + Cache Archive & 17.3\,MB & \code{apcsearch\_code.zip} (source, notebook, requirements, bundled cache; raw images downloaded on demand). \\
 FAISS Vector-Search Latency & $< 1$\,ms (CPU) & Exact inner-product search over $6{,}720 \times 768$-D vectors only (excludes query encoding and UI overhead). \\
 \bottomrule
 \end{tabularx}

@@ -2,8 +2,9 @@
 
 Includes:
 - Source code (`config.py`, `src/`, `tests/`, `requirements.txt`, `README.md`, `main.ipynb`)
-- Validated gallery cache (`cache/embeddings.npy`, `cache/gallery.index`,
-  `cache/metadata.json`, `cache/manifest.json`)
+- Validated gallery cache (`cache/embeddings.npy`, `cache/metadata.json`, `cache/manifest.json`;
+  `cache/gallery.index` is omitted to halve archive size and rebuilt in milliseconds from
+  `embeddings.npy` by `GalleryIndex.load_or_build`)
 
 Excludes:
 - Git history, local virtual environments, dataset images (`data/`), model weights,
@@ -37,7 +38,6 @@ SOURCE_DIRS = [
 
 REQUIRED_CACHE_FILES = [
     "cache/embeddings.npy",
-    "cache/gallery.index",
     "cache/metadata.json",
     "cache/manifest.json",
 ]

@@ -54,7 +54,7 @@ def test_package_dry_run_and_validation(tmp_path, monkeypatch):
     assert "src/app.py" in names
     assert "tests/test_x.py" in names
     assert "cache/embeddings.npy" in names
-    assert "cache/gallery.index" in names
+    assert "cache/gallery.index" not in names
     assert "cache/metadata.json" in names
     assert "cache/manifest.json" in names
 

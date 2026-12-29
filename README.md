@@ -1,7 +1,8 @@
 # CS419 — Interactive Multimodal Image Search (`APCSearch Extended`)
 
 **Author:** Nguyễn Anh Khôi (`24125060`)  
-**Course:** CS419 — Information Retrieval
+**Course:** CS419 — Information Retrieval  
+**Video Demo:** https://youtu.be/BNZxvKsV3V8
 
 A training-free interactive multimodal image search engine built with **`JUNJIE99/MMRet-large`** (a CLIP ViT-L/14 multimodal retriever fine-tuned on MegaPairs, loaded natively via HuggingFace `transformers.CLIPModel`), exact **FAISS (`IndexFlatIP`)** cosine retrieval over **NLVR2** (`lmms-lab/NLVR2`, ~6,720 unique paired/clustered real-world photographs), composed image–text queries, cumulative **Rocchio** relevance feedback, **Maximal Marginal Relevance (MMR)** exploration (**Broader Matches**), and a per-session Saved Collection in **Gradio**.
 
@@ -9,21 +10,21 @@ A training-free interactive multimodal image search engine built with **`JUNJIE9
 
 ## Features
 
-- **Multimodal Retrieval (P0):**
+- **Multimodal Retrieval:**
   - Text-only search (`q0 = norm(t)`), image-only search (`q0 = norm(i)`), and composed image + text search (`q0 = norm((1 - λ) · i_raw + λ · t_raw)` using `MMRet-large`'s raw projected features so `λ = 0.50` reproduces `MMRet-large`'s native `encode_multimodal` norm-weighted fusion).
   - Adjustable **Modality Balance** slider (`λ ∈ [0, 1]`, default `0.5`: `0 = Image`, `0.5 = default balance` matching `MMRet-large`, `1 = Text only`; ignored on single-modality queries).
   - Automatically excludes the exact reference image in composed queries when reusing a gallery image.
   - Note: Composed retrieval blends visual similarity with textual guidance rather than guaranteeing exact relative editing or instance preservation.
-- **Iterative Relevance Feedback (P0):**
+- **Iterative Relevance Feedback:**
   - Enter **Refine Results** mode to mark any result as **Relevant** or **Not Relevant**, toggle labels, or remove judgments from the floating Inspector dock.
-  - Cumulative **Rocchio** query update anchored strictly on the original query `q0`:
-    `q_next = norm(1.0 * q0 + 0.75 * mean(pos) - 0.15 * mean(neg))`
-    (skips empty centroid terms, preserves negative dimensions, falls back to `q0` if degenerate, and excludes all judged IDs from subsequent rounds).
+  - Cumulative **Rocchio** query update anchored strictly on the original query `q0`, with cross-modal score-spread calibration (`s_±`):
+    `q_next = norm(1.0 * q0 + 0.75 * s_+ * mean(pos) - 0.15 * s_- * mean(neg))`
+    (skips empty centroid terms, preserves negative dimensions, falls back to `q0` if degenerate, hides Not Relevant items from subsequent rounds while keeping Relevant items visible in the main grid, and excludes all judged IDs from Broader Matches).
   - **Reset** restores `q0` and clears judgments without losing bookmarks.
-- **MMR Exploration Drawer — Broader Matches (P1):**
+- **MMR Exploration Drawer — Broader Matches:**
   - Main panel displays the top 35 eligible images (`5×7` grid) ranked by cosine similarity.
   - Slide-in **Broader Matches** drawer selects an initial batch of 6 diverse candidates from eligible ranks 41–120 via **MMR** (`η = 0.7`, deterministic tie-breaking), strictly disjoint from the main panel and judged items, with **Load 6 More** pagination across the remaining pool and one-click Relevant selection.
-- **Saved Collection & Query Reuse (P1):**
+- **Saved Collection & Query Reuse:**
   - Bookmark/unbookmark images independently of relevance judgments.
   - Bookmarks persist across feedback resets and new queries within a session.
   - Reuse any result or bookmarked image as a reference image with one click, or inspect full-resolution images in the fullscreen Zoom viewer.
@@ -40,7 +41,9 @@ No Colab CLI, private GitHub access, or Google Drive mount is required.
 3. *(Recommended, faster)* Upload `apcsearch_code.zip` (bundled inside `24125060.zip`) into Colab's left **Files** sidebar (`/content/`).
 4. Click **`Runtime → Run all`**.
    - Cell 1 automatically detects and extracts an already-uploaded `apcsearch_code.zip` in `/content/` (no duplicate upload). If you skipped Step 3, Cell 1 will fall back to an inline upload prompt.
-5. Remaining cells install `requirements.txt`, download the public `lmms-lab/NLVR2` balanced Parquet splits and extract unique gallery images if absent (~680 MB, ~20–30 s on Colab), validate the bundled `cache/` (skipping re-encoding), and launch the Gradio web app.
+5. Remaining cells install `requirements.txt`, download the public `lmms-lab/NLVR2` balanced Parquet splits and extract unique gallery images if absent (~680 MB, ~20–30 s on Colab), validate the bundled `cache/` (rebuilding `gallery.index` from `embeddings.npy` in milliseconds without re-encoding), and launch the Gradio web app.
+
+> **Note:** Keep the Colab notebook and runtime connected (with Cell 4 running) while using the Gradio web app. Stopping Cell 4 or disconnecting the Colab runtime shuts down the backend server, and the public `*.gradio.live` link will stop responding.
 
 ---
 
