@@ -1,4 +1,4 @@
-"""Package the CS419 submission ZIP cleanly from the tested workspace.
+"""Package the lightweight Colab setup bundle (`apcsearch_code.zip`) from the tested workspace.
 
 Includes:
 - Source code (`config.py`, `src/`, `tests/`, `requirements.txt`, `README.md`, `main.ipynb`)
@@ -8,6 +8,9 @@ Includes:
 Excludes:
 - Git history, local virtual environments, dataset images (`data/`), model weights,
   credentials, logs, dev-only scripts/caches, and nested ZIP archives.
+
+Place the generated `apcsearch_code.zip` alongside `main.ipynb`, `README.md`, your
+report/slides, and your video demo inside the final `<StudentID>.zip` submission.
 """
 
 from __future__ import annotations
@@ -126,12 +129,12 @@ def build_package(output_path: Path, allow_missing_cache: bool = False) -> Path:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Package CS419 submission ZIP.")
+    parser = argparse.ArgumentParser(description="Package CS419 Colab setup bundle (apcsearch_code.zip).")
     parser.add_argument(
         "-o",
         "--output",
-        default=str(PROJECT_ROOT / "24125060.zip"),
-        help="Output ZIP path (default: 24125060.zip)",
+        default=str(PROJECT_ROOT / "apcsearch_code.zip"),
+        help="Output ZIP path (default: apcsearch_code.zip)",
     )
     parser.add_argument(
         "--allow-missing-cache",

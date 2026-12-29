@@ -1,0 +1,370 @@
+% !TEX program = xelatex
+\documentclass[10pt,a4paper]{article}
+
+% --- Engine-aware typography (XeLaTeX preserves Palatino + Vietnamese UTF-8) ---
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+  \usepackage{lmodern}
+  \newcommand{\authorname}{Nguyen Anh Khoi}
+\else
+  \usepackage{fontspec}
+  \setmainfont{Palatino}[
+    Ligatures=TeX,
+    Scale=1.02
+  ]
+  \setsansfont{Helvetica Neue}[
+    Scale=0.95
+  ]
+  \setmonofont{Menlo}[
+    Scale=0.88
+  ]
+  \newcommand{\authorname}{Nguyễn Anh Khôi}
+\fi
+
+\usepackage[hmargin=2.35cm,vmargin=2.05cm,headheight=18pt]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!50!black,
+  urlcolor=blue!60!black,
+  citecolor=blue!50!black,
+  pdfauthor={Nguyen Anh Khoi (24125060)},
+  pdftitle={CS419 Final Report: APCSearch Extended Interactive Multimodal Image Search}
+}
+
+% --- Scientific-paper layout parameters ---
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.42em}
+\setlength{\emergencystretch}{1.5em}
+\renewcommand{\arraystretch}{1.18}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\fancyhead[L]{\small CS419 Final Assignment \textbar{} APCSearch Extended}
+\fancyhead[R]{\small \authorname\;(24125060)}
+\captionsetup{font=small,labelfont=bf}
+
+% --- Palette for TikZ diagram ---
+\definecolor{inkdark}{HTML}{111827}
+\definecolor{inkmuted}{HTML}{4B5563}
+\definecolor{inkaccent}{HTML}{1E3A5F}
+\definecolor{rulelight}{HTML}{D1D5DB}
+\definecolor{bgsoft}{HTML}{F8FAFC}
+
+% --- Helpers ---
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\norm}[1]{\operatorname{norm}\!\left(#1\right)}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+\thispagestyle{plain}
+
+% =========================================================================
+% COMPACT SCIENTIFIC-PAPER TITLE BLOCK
+% =========================================================================
+\begin{center}
+{\Large\bfseries
+APCSearch Extended: Training-Free Interactive\\
+Multimodal Image Search}\\[0.55em]
+{\normalsize \authorname\;\;{\color{gray}\textperiodcentered\;\;24125060}}\\[0.2em]
+{\small\itshape\color{gray} CS419: Information Retrieval}
+\end{center}
+\vspace{0.25em}
+
+% =========================================================================
+% SECTION 1: SYSTEM OVERVIEW AND ARCHITECTURE
+% =========================================================================
+\section{System Overview and Architecture}\label{sec:overview}
+
+\textbf{APCSearch Extended} is a training-free interactive image search application built with pretrained \code{MMRet-large}~\cite{zhou2024megapairs} and exact \textbf{FAISS} cosine retrieval~\cite{johnson2019faiss} over a 6,720-photograph subset of \textbf{NLVR2}~\cite{suhr2019nlvr2}. It supports interactive visual search in a Gradio web interface without model training or neural reranking:
+\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\parsep}{0pt}
+  \item \textbf{Multimodal querying:} Text-only, image-only, and composed image--text search with a continuous Modality Balance slider ($\lambda \in [0, 1]$).
+  \item \textbf{Iterative relevance feedback:} Opt-in refinement using cumulative, anchored Rocchio updates with cross-modal score-spread calibration and one-click reset.
+  \item \textbf{Auxiliary exploration (\emph{Broader Matches}):} A slide-in drawer showing diverse lower-ranked candidates via Maximal Marginal Relevance (MMR) alongside the main results.
+  \item \textbf{Curation and per-session state:} A Saved Collection preserved across query resets, one-click reference-image reuse, and per-session state managed through Gradio \code{gr.State}.
+\end{itemize}
+
+The system uses open-source pretrained models, public academic data, and standard Python libraries (Table~\ref{tab:stack}). \code{MMRet-large} is trained for composed image--text retrieval, and the 6,720-photograph NLVR2 subset contains clusters of visually related scenes that work well for multimodal queries and relevance feedback.
+
+\begin{table}[H]
+\centering
+\caption{Retrieval core, gallery dataset, and runtime stack used in APCSearch Extended.}
+\label{tab:stack}
+\begingroup\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}L{2.9cm} L{4.2cm} Y@{}}
+\toprule
+\textbf{Component} & \textbf{Technology} & \textbf{Role} \\
+\midrule
+Multimodal Encoder & \code{MMRet-large}~\cite{zhou2024megapairs} (CLIP ViT-L/14~\cite{radford2021clip}) & Pretrained 768-D encoder (\code{JUNJIE99/MMRet-large}), loaded natively via \code{transformers.CLIPModel} without fine-tuning. \\
+Vector Index & \code{faiss-cpu} (\code{IndexFlatIP}~\cite{johnson2019faiss}) & Exact inner-product search over cached L2-normalized \code{float32} gallery embeddings (exact cosine similarity). \\
+Gallery Dataset & \textbf{NLVR2}~\cite{suhr2019nlvr2} (\code{lmms-lab/NLVR2}) & 6,720 deduplicated photographs from balanced evaluation splits (a subset of NLVR2, whose images also underpin the CIRR dataset); downloaded on demand, never redistributed. \\
+Interface \& Runtime & \code{gradio} (Gradio~6~\cite{abid2019gradio}), PyTorch, \code{transformers}, \code{pyarrow}, \code{numpy}, \code{Pillow} & Interactive web UI with per-session \code{gr.State}, GPU/CPU inference, Parquet extraction, vector algebra, and image I/O. \\
+\bottomrule
+\end{tabularx}
+\endgroup
+\end{table}
+
+Figure~\ref{fig:arch} shows the offline--online architecture: gallery images are deduplicated, batch-encoded once, and stored in a validated cache, while online queries and feedback rounds run single-stage exact search directly against the FAISS index without further gallery encoding.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  node distance=5.2mm and 5.2mm,
+  box/.style={
+    rectangle, rounded corners=2.5pt, draw=inkdark, line width=0.65pt,
+    fill=white, align=center, inner sep=4.5pt, minimum height=10.5mm
+  },
+  softbox/.style={
+    rectangle, rounded corners=2.5pt, draw=inkmuted, line width=0.6pt,
+    fill=white, align=center, inner sep=4.5pt, minimum height=10.5mm
+  },
+  darkbox/.style={
+    rectangle, rounded corners=2.5pt, draw=inkdark, line width=0.7pt,
+    fill=inkdark, text=white, align=center, inner sep=4.5pt, minimum height=10.5mm
+  },
+  arrow/.style={-{Stealth[length=2.1mm,width=1.5mm]}, line width=0.65pt, draw=inkdark},
+  dasharrow/.style={-{Stealth[length=2.1mm,width=1.5mm]}, line width=0.65pt, dashed, draw=inkaccent},
+  groupbox/.style={
+    rectangle, rounded corners=3.5pt, draw=rulelight, line width=0.7pt,
+    fill=bgsoft, inner xsep=7pt, inner ysep=7.5pt
+  }
+]
+
+% --- Offline Stage ---
+\node[box, text width=2.55cm] (nlvr) {\textbf{NLVR2 Parquets}\\{\tiny \texttt{lmms-lab/NLVR2}\\4 balanced splits}};
+\node[box, right=of nlvr, text width=2.65cm] (dedup) {\textbf{Dedup \& Validate}\\{\tiny SHA-1 + PIL verify\\6,720 unique photos}};
+\node[box, right=of dedup, text width=2.85cm] (benc) {\textbf{MMRet-large Batch}\\{\tiny ViT-L/14 (fp16 AMP)\\L2-normalized 768-D}};
+\node[darkbox, right=of benc, text width=3.2cm] (cache) {\textbf{Validated Cache}\\{\tiny \texttt{embeddings.npy}\\\texttt{gallery.index} + \texttt{manifest}}};
+
+\draw[arrow] (nlvr) -- (dedup);
+\draw[arrow] (dedup) -- (benc);
+\draw[arrow] (benc) -- (cache);
+
+% --- Online Stage ---
+\node[box, below=15mm of nlvr, text width=2.55cm] (input) {\textbf{User Query}\\{\tiny Text / Image /\\Image + Text ($\lambda$)}};
+\node[box, right=of input, text width=2.65cm] (qenc) {\textbf{Query Encoder}\\{\tiny \texttt{MMRet-large}\\Raw-norm fusion $\to q_0$}};
+\node[darkbox, right=of qenc, text width=2.85cm] (faiss) {\textbf{FAISS Exact Search}\\{\tiny \texttt{IndexFlatIP}\\Cosine over gallery}};
+\node[box, right=of faiss, text width=3.2cm] (results) {\textbf{Gradio UI Output}\\{\tiny Top-35 Main Grid (5$\times$7)\\+ MMR Drawer (ranks 41--120)}};
+
+\draw[arrow] (input) -- (qenc);
+\draw[arrow] (qenc) -- (faiss);
+\draw[arrow] (faiss) -- (results);
+\draw[arrow] (cache.south) -- ++(0,-4.5mm) -| (faiss.north);
+
+% --- Feedback Loop ---
+\node[softbox, below=9.5mm of faiss, text width=4.55cm] (rocchio) {\textbf{Calibrated Anchored Rocchio}\\{\tiny Anchored on $q_0$; spread scaling $s_\pm$;\\hides Not Relevant (main) \& all judged (MMR)}};
+\node[softbox, left=6.5mm of rocchio, text width=3.65cm] (state) {\textbf{Per-Session \texttt{gr.State}}\\{\tiny Judgments ($+/-$), Bookmarks,\\Round counter, Reset to $q_0$}};
+
+\draw[dasharrow] (results.south) |- (rocchio.east);
+\node[font=\sffamily\tiny, color=inkaccent, align=left, anchor=north west] at ([xshift=3.2mm, yshift=-1mm]rocchio.east) {Main: $+/-$ votes\\MMR drawer: $+$ only};
+\draw[dasharrow] (rocchio.north) -- node[right=1pt, font=\sffamily\tiny, color=inkaccent] {$q_{\mathrm{next}}$ (no gallery re-encode)} (faiss.south);
+\draw[dasharrow] (state.east) -- (rocchio.west);
+
+% --- Group Boxes ---
+\begin{scope}[on background layer]
+  \node[groupbox, fit=(nlvr)(dedup)(benc)(cache)] (offbox) {};
+  \node[font=\sffamily\tiny\bfseries, color=inkmuted, anchor=south west, inner sep=1.5pt] at ([yshift=1.5pt]offbox.north west) {OFFLINE INDEXING \& CACHE PREPARATION (ONCE)};
+
+  \node[groupbox, fit=(input)(qenc)(faiss)(results)(rocchio)(state)] (onbox) {};
+  \node[font=\sffamily\tiny\bfseries, color=inkmuted, anchor=south west, inner sep=1.5pt] at ([yshift=1.5pt]onbox.north west) {ONLINE SINGLE-STAGE RETRIEVAL, FEEDBACK \& AUXILIARY EXPLORATION};
+\end{scope}
+\end{tikzpicture}%
+}
+\caption{Offline--online architecture of APCSearch Extended. Gallery vectors are indexed once and validated via \code{manifest.json}; online search and Rocchio refinement query the exact FAISS index directly.}
+\label{fig:arch}
+\end{figure}
+
+% =========================================================================
+% SECTION 2: RETRIEVAL METHODOLOGY
+% =========================================================================
+\section{Retrieval Methodology}\label{sec:method}
+
+Every initial search and relevance-feedback round performs single-stage exact cosine retrieval over the cached L2-normalized gallery matrix $E \in \mathbb{R}^{6720 \times 768}$. No model parameters are trained during development and no neural reranker is used.
+
+\textbf{Raw-norm multimodal fusion.} For single-modality queries (\emph{Text} or \emph{Image}), \code{MMRet-large} encodes the input and L2-normalizes it directly into $q_0$, ignoring the balance slider $\lambda$. For composed \emph{Image + Text} queries, the engine preserves the model's raw projected features $\mathbf{i}_{\mathrm{raw}}$ and $\mathbf{t}_{\mathrm{raw}}$ before blending and normalizing:
+\begin{equation}
+  q_0 = \norm{(1 - \lambda)\,\mathbf{i}_{\mathrm{raw}} + \lambda\,\mathbf{t}_{\mathrm{raw}}}, \qquad \lambda \in [0, 1].
+  \label{eq:fusion}
+\end{equation}
+Interpolating unit-normalized vectors would discard the relative feature norms learned by \code{MMRet-large}. Because native \code{MMRet-large} encoding (\code{encode\_multimodal}) sums raw image and text projections before L2 normalization, setting $\lambda = 0.50$ cancels the $0.5$ factor and matches native encoding ($\norm{\mathbf{i}_{\mathrm{raw}} + \mathbf{t}_{\mathrm{raw}}}$), while $\lambda = 0$ and $\lambda = 1$ give pure image and pure text search. When a gallery photograph is reused as the reference in composed mode, it is re-encoded without pre-normalization to keep its raw norm and its own ID is excluded from results.
+
+\textbf{Calibrated, anchored Rocchio feedback.} In refinement mode, users assign Relevant ($P$) or Not Relevant ($N$) labels in the main results (and optional Relevant-only votes in the exploration drawer). Applying feedback computes a cumulative query update anchored strictly on the original normalized $q_0$~\cite{rocchio1971relevance}:
+\begin{equation}
+  q_{\mathrm{next}} = \norm{\alpha\,q_0 + \beta\,s_+\,\bar{\mathbf{v}}_+ - \gamma\,s_-\,\bar{\mathbf{v}}_-},
+  \qquad \alpha = 1.0,\;\; \beta = 0.75,\;\; \gamma = 0.15,
+  \label{eq:rocchio}
+\end{equation}
+where $\bar{\mathbf{v}}_+$ and $\bar{\mathbf{v}}_-$ are the means of the L2-normalized gallery vectors in $P$ and $N$. Either centroid term is omitted when its set is empty, negative embedding coordinates are preserved without clipping, unchanged judgments leave the query untouched, and a degenerate norm falls back to $q_0$.
+
+In CLIP-based dual encoders, image-to-image cosine scores have a wider upper tail than text-to-image scores (the cross-modal gap), so visual feedback can overpower a text query. To prevent this, each non-empty feedback centroid is scaled by $s_{\pm} \in (0, 1]$ computed over the gallery embeddings $E$:
+\begin{equation}
+  \operatorname{spread}(\mathbf{u}) = P_{99.5}(E\mathbf{u}) - \operatorname{median}(E\mathbf{u}),
+  \qquad
+  s_{\pm} = \min\!\left(1.0,\;\frac{\operatorname{spread}(q_0)}{\operatorname{spread}(\bar{\mathbf{v}}_{\pm})}\right).
+  \label{eq:calib}
+\end{equation}
+For image-only queries, $q_0$ and $\bar{\mathbf{v}}_{\pm}$ share the same visual modality ($s_{\pm} = 1.0$); for text and composed queries, $s_{\pm}$ scales $\beta$ and $\gamma$ proportionally so visual feedback adjusts the ranking without overriding the original text. After refinement, \emph{Not Relevant} items are hidden from later rounds, \emph{Relevant} items stay visible in the main grid, and \emph{all} judged items are excluded from the exploration drawer. Feedback applies only to the active query within the current session (cleared by \emph{Reset} or a new query) and does not persist across unrelated searches.
+
+\textbf{Auxiliary MMR exploration (\emph{Broader Matches}).} The main panel displays the top 35 cosine-ranked matches, where near-duplicates can hide other relevant scenes. To add exploration alongside this top-ranked view, an auxiliary drawer greedily selects batches of 6 diverse, unjudged candidates from eligible ranks 41--120 using Maximal Marginal Relevance~\cite{carbonell1998mmr}:
+\begin{equation}
+  \operatorname{MMR}(x) = \eta\,\cos(q, x) - (1 - \eta)\max_{y \in S}\cos(x, y), \qquad \eta = 0.7,
+  \label{eq:mmr}
+\end{equation}
+starting $S$ with the highest-similarity item in the pool and loading additional batches of 6 on demand until the pool is exhausted. MMR applies only to this auxiliary panel and does \emph{not} rerank the main top-35 results. Its one-click positive votes feed directly into $P$ for the next Rocchio update.
+
+% =========================================================================
+% SECTION 3: USAGE, SETUP, PERFORMANCE AND LIMITATIONS
+% =========================================================================
+\section{Usage, Setup, Performance, and Limitations}\label{sec:usage}
+
+\subsection{Interactive Workflow}
+
+\begin{enumerate}\setlength{\itemsep}{2pt}\setlength{\parsep}{0pt}
+  \item \textbf{Query:} Select \emph{Text}, \emph{Image}, or \emph{Image + Text}, enter text and/or supply a reference image, optionally adjust the Modality Balance slider ($\lambda$), and run the search.
+  \item \textbf{Browse and curate:} Inspect ranked results in the main grid; optionally bookmark images to the \emph{Saved Collection} or click \emph{Use as Reference} to chain a follow-up visual or composed search.
+  \item \textbf{Refine:} Enter \emph{Refine Results} mode, mark images Relevant or Not Relevant, and apply Rocchio feedback; click \emph{Reset} at any time to restore $q_0$ while retaining bookmarks.
+  \item \textbf{Explore:} Open \emph{Broader Matches} to inspect diverse lower-ranked candidates from ranks 41--120 and submit additional positive votes for the next refinement round.
+\end{enumerate}
+
+\subsection{Deployment and Setup}
+
+\textbf{Google Colab (Recommended).} No private GitHub access, Google Drive mount, or Colab CLI is required:
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parsep}{0pt}
+  \item Open \code{main.ipynb} in Colab (T4 GPU optional; CPU runs the same model and cache).
+  \item Upload \code{apcsearch\_code.zip} to \code{/content/} beforehand, or upload it when Cell~1 prompts.
+  \item Run all cells to install \code{requirements.txt}, download the public NLVR2 Parquet splits on first run, validate the bundled \code{cache/} without re-encoding, and launch Gradio.
+\end{enumerate}
+
+\textbf{Local Execution.} First launch requires internet access for NLVR2 and \code{MMRet-large} (see \code{README.md} for full commands and \code{IMAGESEARCH\_ASSET\_ROOT}):
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parsep}{0pt}
+  \item Extract \code{apcsearch\_code.zip} (source code, \code{main.ipynb}, \code{requirements.txt}, and validated \code{cache/}; raw images excluded).
+  \item Install dependencies with \code{pip install -r requirements.txt}.
+  \item Run \code{python -m src.app} to open the Gradio interface locally.
+\end{enumerate}
+
+\subsection{Operational Profile}
+
+Offline gallery encoding is executed once and shipped in \code{cache/}, so interactive runtime only encodes the incoming query and searches the FAISS index (Table~\ref{tab:metrics}).
+
+\begin{table}[H]
+\centering
+\caption{Measured storage footprint and runtime profile of APCSearch Extended.}
+\label{tab:metrics}
+\begingroup\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}L{4.0cm} L{3.3cm} Y@{}}
+\toprule
+\textbf{Metric} & \textbf{Measured Value} & \textbf{Scope / Notes} \\
+\midrule
+Gallery Size & 6,720 unique photos & Deduplicated from 4 balanced NLVR2 Parquet splits (0 unreadable). \\
+Offline Indexing (One-Time) & 173.7\,s ($\approx 38.7$\,img/s) & Precomputed once on Colab T4 GPU (fp16 autocast, batch size 64); bypassed on startup via bundled cache. \\
+Precomputed Cache & 40.1\,MB uncompressed & \code{embeddings.npy} (19.7\,MB), \code{gallery.index} (19.7\,MB), \code{metadata.json} (718\,KB), \code{manifest.json} (712\,B). \\
+Code + Cache Archive & 34.4\,MB & \code{apcsearch\_code.zip} (source, notebook, requirements, validated cache; raw images downloaded on demand). \\
+FAISS Vector-Search Latency & $< 1$\,ms (CPU) & Exact inner-product search over $6{,}720 \times 768$-D vectors only (excludes query encoding and UI overhead). \\
+\bottomrule
+\end{tabularx}
+\endgroup
+\end{table}
+
+\subsection{Limitations}
+
+\begin{itemize}\setlength{\itemsep}{2pt}\setlength{\parsep}{0pt}
+  \item \textbf{Compositional and attribute reasoning:} As a dual-encoder model without cross-modal reranking, \code{MMRet-large} can struggle with fine-grained attribute binding, exact object counts, spatial prepositions, and negation.
+  \item \textbf{Fixed gallery coverage (retrieval, not editing):} Composed queries match against a fixed gallery of 6,720 NLVR2 photographs rather than editing images or preserving exact object instances; queries outside this domain produce weaker matches.
+  \item \textbf{Session-scoped state:} Bookmarks and judgments are stored in per-session Gradio \code{gr.State} memory with no database, so reloading the page starts a new session and feedback does not carry across unrelated queries.
+\end{itemize}
+
+% =========================================================================
+% SECTION 4: AI TOOLS DISCLOSURE & REFERENCES
+% =========================================================================
+\section{AI Tools Disclosure}\label{sec:ai}
+
+\textbf{AI coding tools were used} during development, as listed in Table~\ref{tab:ai}.
+
+\begin{table}[H]
+\centering
+\caption{Disclosure of AI assistance and author oversight.}
+\label{tab:ai}
+\begingroup\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabularx}{\textwidth}{@{}L{3.4cm} Y@{}}
+\toprule
+\textbf{Contributor / Tool} & \textbf{Purpose and Scope of Use} \\
+\midrule
+\textbf{Google Antigravity} (AI coding agent) &
+  Discussing design trade-offs (model and dataset choice, raw-norm fusion, Rocchio calibration); writing Python, FAISS, Gradio~6, and packaging code; debugging library and Colab issues; and drafting \code{README.md}, \code{main.ipynb}, and this report. \\
+\midrule
+\textbf{Author Oversight} (\authorname) &
+  Directed system design, model/dataset selection, and iterative UI refinements, and reviewed the code, interactive behavior on Colab, and written documentation. \\
+\bottomrule
+\end{tabularx}
+\endgroup
+\end{table}
+
+% =========================================================================
+% REFERENCES
+% =========================================================================
+\begingroup
+\footnotesize
+\begin{thebibliography}{7}
+\setlength{\itemsep}{1.5pt}
+
+\bibitem{zhou2024megapairs}
+J.~Zhou, Y.~Xiong, Z.~Liu, Z.~Liu, S.~Xiao, Y.~Wang, B.~Zhao, C.~J.~Zhang, and D.~Lian,
+``MegaPairs: Massive Data Synthesis for Universal Multimodal Retrieval,''
+in \emph{Proc.\ ACL (Long Papers)}, 2025, pp.~19076--19095. Model weights: \url{https://huggingface.co/JUNJIE99/MMRet-large}.
+
+\bibitem{radford2021clip}
+A.~Radford, J.~W.~Kim, C.~Hallacy, A.~Ramesh, G.~Goh, S.~Agarwal, \emph{et al.},
+``Learning Transferable Visual Models From Natural Language Supervision,''
+in \emph{Proc.\ ICML}, 2021, pp.~8748--8763.
+
+\bibitem{suhr2019nlvr2}
+A.~Suhr, S.~Zhou, A.~Zhang, I.~Zhang, H.~Bai, and Y.~Artzi,
+``A Corpus for Reasoning About Natural Language Grounded in Photographs,''
+in \emph{Proc.\ ACL}, 2019, pp.~6418--6428. Public mirror: \url{https://huggingface.co/datasets/lmms-lab/NLVR2}.
+
+\bibitem{johnson2019faiss}
+J.~Johnson, M.~Douze, and H.~J\'egou,
+``Billion-Scale Similarity Search with GPUs,''
+\emph{IEEE Transactions on Big Data}, vol.~7, no.~3, pp.~535--547, 2021.
+
+\bibitem{rocchio1971relevance}
+J.~J.~Rocchio,
+``Relevance Feedback in Information Retrieval,''
+in \emph{The SMART Retrieval System: Experiments in Automatic Document Processing}, G.~Salton, Ed.\ Englewood Cliffs, NJ: Prentice-Hall, 1971, pp.~313--323.
+
+\bibitem{carbonell1998mmr}
+J.~Carbonell and J.~Goldstein,
+``The Use of MMR, Diversity-Based Reranking for Reordering Documents and Producing Summaries,''
+in \emph{Proc.\ ACM SIGIR}, 1998, pp.~335--336.
+
+\bibitem{abid2019gradio}
+A.~Abid, A.~Abdalla, A.~Abid, D.~Khan, A.~Alfozan, and J.~Zou,
+``Gradio: Hassle-Free Sharing and Testing of ML Models in the Wild,''
+\emph{arXiv preprint arXiv:1906.02569}, 2019.
+
+\end{thebibliography}
+\endgroup
+
+\end{document}

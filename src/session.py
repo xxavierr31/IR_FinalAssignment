@@ -8,7 +8,7 @@ from typing import Literal
 import numpy as np
 
 from config import RETRIEVAL_CONFIG
-from src.feedback import rocchio_update
+from src.feedback import calibrate_modality_scale, rocchio_update
 from src.retrieval import GalleryIndex, SearchResult, fuse_query, select_mmr_exploration
 
 JudgmentLabel = Literal["relevant", "non_relevant"]
@@ -38,7 +38,12 @@ class SearchSession:
     def _excluded_ids(self, include_judgments: bool = True) -> set[str]:
         excluded: set[str] = set()
         if include_judgments:
-            excluded.update(self.judgments.keys())
+            # Exclude non-relevant judgments while keeping relevant-rated images visible
+            excluded.update(
+                img_id
+                for img_id, lbl in self.judgments.items()
+                if lbl == "non_relevant"
+            )
         # Exclude exact reference image for composed queries when it is part of the gallery
         if self.query_mode == "composed" and self.query_image_id is not None:
             excluded.add(self.query_image_id)
@@ -58,8 +63,14 @@ class SearchSession:
         ranked = gallery.search(self.q_current, top_k=None, exclude_ids=exclude_ids)
         self.main_results = ranked[: RETRIEVAL_CONFIG.main_top_k]
 
-        explore_pool = ranked[
-            RETRIEVAL_CONFIG.explore_pool_start : RETRIEVAL_CONFIG.explore_pool_end
+        # Keep Broader Matches focused on unjudged candidates from ranks 41-120
+        judged_ids = set(self.applied_judgments.keys())
+        explore_pool = [
+            c
+            for c in ranked[
+                RETRIEVAL_CONFIG.explore_pool_start : RETRIEVAL_CONFIG.explore_pool_end
+            ]
+            if c.image_id not in judged_ids
         ]
         self.explore_results = select_mmr_exploration(
             query_vec=self.q_current,
@@ -80,15 +91,24 @@ class SearchSession:
             self.explore_remaining_count = 0
             return 0
 
-        # Use the same exclusions as the current search round (applied judgments + ref image),
-        # plus filter out already-shown explore items so existing green selections stay intact.
-        base_excluded: set[str] = set(self.applied_judgments.keys())
+        # Use the same exclusions as the current search round (non-relevant judgments + ref image),
+        # and filter out already-shown or already-judged items from the explore pool.
+        base_excluded: set[str] = {
+            img_id
+            for img_id, lbl in self.applied_judgments.items()
+            if lbl == "non_relevant"
+        }
         if self.query_mode == "composed" and self.query_image_id is not None:
             base_excluded.add(self.query_image_id)
 
         ranked = gallery.search(self.q_current, top_k=None, exclude_ids=base_excluded)
-        explore_pool = ranked[
-            RETRIEVAL_CONFIG.explore_pool_start : RETRIEVAL_CONFIG.explore_pool_end
+        judged_ids = set(self.applied_judgments.keys())
+        explore_pool = [
+            c
+            for c in ranked[
+                RETRIEVAL_CONFIG.explore_pool_start : RETRIEVAL_CONFIG.explore_pool_end
+            ]
+            if c.image_id not in judged_ids
         ]
         already_shown = {r.image_id for r in self.explore_results}
         remaining_pool = [c for c in explore_pool if c.image_id not in already_shown]
@@ -215,13 +235,24 @@ class SearchSession:
         pos_vecs = gallery.get_vectors(pos_ids) if pos_ids else None
         neg_vecs = gallery.get_vectors(neg_ids) if neg_ids else None
 
+        pos_scale = (
+            calibrate_modality_scale(self.q0, pos_vecs, gallery.embeddings)
+            if pos_vecs is not None
+            else 1.0
+        )
+        neg_scale = (
+            calibrate_modality_scale(self.q0, neg_vecs, gallery.embeddings)
+            if neg_vecs is not None
+            else 1.0
+        )
+
         self.q_current = rocchio_update(
             q0=self.q0,
             pos_vectors=pos_vecs,
             neg_vectors=neg_vecs,
             alpha=RETRIEVAL_CONFIG.rocchio_alpha,
-            beta=RETRIEVAL_CONFIG.rocchio_beta,
-            gamma=RETRIEVAL_CONFIG.rocchio_gamma,
+            beta=RETRIEVAL_CONFIG.rocchio_beta * pos_scale,
+            gamma=RETRIEVAL_CONFIG.rocchio_gamma * neg_scale,
         )
         self.applied_judgments = dict(self.judgments)
         self.round_num += 1

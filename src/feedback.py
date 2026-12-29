@@ -23,6 +23,55 @@ def l2_normalize(
     return (arr / norm).astype(np.float32)
 
 
+def calibrate_modality_scale(
+    q0: np.ndarray,
+    feedback_vectors: np.ndarray | Sequence[np.ndarray],
+    gallery_embeddings: np.ndarray,
+    percentile: float = 99.5,
+    eps: float = RETRIEVAL_CONFIG.norm_eps,
+) -> float:
+    """Compute a damping scale in (0, 1] aligning image-feedback score spread to q0.
+
+    In dual-encoder spaces like MMRet-large / CLIP, image-to-image cosine
+    similarities have a much wider upper tail than text-to-image similarities
+    (the cross-modal gap). Comparing the upper-tail spread (p99.5 - median) of
+    the feedback centroid against q0 over the gallery ensures that:
+    - Image-only queries (same modality) keep scale == 1.0.
+    - Text and composed queries damp beta/gamma proportionally so visual
+      feedback refines rankings without overwhelming the original query q0.
+    """
+    q0_norm = l2_normalize(q0, eps=eps)
+    if q0_norm is None:
+        return 1.0
+
+    fb_arr = np.asarray(feedback_vectors, dtype=np.float64)
+    if fb_arr.size == 0:
+        return 1.0
+    if fb_arr.ndim == 1:
+        fb_arr = fb_arr[None, :]
+    centroid = np.mean(fb_arr, axis=0).astype(np.float32)
+
+    emb = np.asarray(gallery_embeddings, dtype=np.float32)
+    if emb.ndim != 2 or emb.shape[0] < 2 or emb.shape[1] != q0_norm.shape[0]:
+        return 1.0
+
+    q0_scores = emb @ q0_norm
+    fb_scores = emb @ centroid
+
+    q0_spread = float(np.percentile(q0_scores, percentile) - np.median(q0_scores))
+    fb_spread = float(np.percentile(fb_scores, percentile) - np.median(fb_scores))
+
+    if (
+        not np.isfinite(q0_spread)
+        or not np.isfinite(fb_spread)
+        or q0_spread <= eps
+        or fb_spread <= eps
+    ):
+        return 1.0
+
+    return float(min(1.0, q0_spread / fb_spread))
+
+
 def rocchio_update(
     q0: np.ndarray,
     pos_vectors: np.ndarray | Sequence[np.ndarray] | None = None,

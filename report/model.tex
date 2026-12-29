@@ -1,0 +1,431 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{pdflscape}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!60!black}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+\renewcommand{\arraystretch}{1.22}
+\setlength{\headheight}{15pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\fancyhead[L]{CS419 Seminar | GRADA: Multi-Poison and Camouflage Evaluation}
+\fancyhead[R]{HKT2V}
+\captionsetup{font=small,labelfont=bf}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries
+Stress-Testing GRADA under Multi-Poison and\\
+Adaptive Camouflage Attacks}\\[0.45em]
+
+{\small\itshape
+Evaluating Graph-Based RAG Defense across\\
+Phase 1 Reranking and Phase 2 Qwen3-8B Answer Generation}\\[1.2em]
+
+\begin{tabular}{ccc}
+Nguyen Minh Tam & Pham Van Trang & Le Van Vi \\
+{\small\color{gray}24125042} &
+{\small\color{gray}24125046} &
+{\small\color{gray}24125050}
+\end{tabular}\\[0.7em]
+
+\begin{tabular}{cc}
+Tran Trung Hau & Nguyen Anh Khoi \\
+{\small\color{gray}24125055} &
+{\small\color{gray}24125060}
+\end{tabular}
+\end{center}
+\vspace{0.4em}
+
+\section{Introduction}\label{sec:intro}
+
+Retrieval-Augmented Generation (RAG) \cite{rag} improves the factual accuracy and coverage of large language models (LLMs) by retrieving external documents from a knowledge base at inference time. Given a user query, a dense retriever embeds the question and selects the top-ranked passages (typically the top 5), which are concatenated into the prompt context so the LLM can ground its answer in retrieved evidence rather than relying solely on parametric memory.
+
+While retrieval mitigates hallucination and staleness, it also introduces a direct attack surface: \emph{knowledge corruption}, commonly known as RAG poisoning. In targeted poisoning attacks such as PoisonedRAG \cite{poison}, an adversary injects fabricated passages into the corpus designed to both match a target query and state an attacker-chosen incorrect answer. As illustrated in Figure~\ref{fig:paper_attack_example}, a common mechanism is to prepend the target question directly alongside the misleading claim, causing the retriever to rank the poisoned passage among the top candidates and steering the downstream LLM to reproduce the wrong answer.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.76\linewidth]{figures/adversarial_attack_example_v2.pdf}
+    \caption{Example of an adversarial RAG poisoning attack that prepends the target query to a fabricated passage to exploit query--document similarity (reproduced from GRADA, Zheng et al. \cite{grada}).}
+    \label{fig:paper_attack_example}
+\end{figure}
+
+To counter such attacks, GRADA (2025) \cite{grada} proposes a graph-based reranking defense that filters poisoned candidates before they reach the LLM. GRADA is motivated by a structural observation: benign passages tend to corroborate one another, whereas an injected passage aligns unusually closely with the query while remaining isolated from genuine evidence. However, this defense implicitly rests on two strong assumptions: that poisoned passages constitute a small minority in the retrieved pool, and that they remain semantically isolated from benign documents.
+
+In this study, we stress-test GRADA beyond its standard evaluation regime. Specifically, we examine whether GRADA's graph-based filtering remains effective when an attacker violates either assumption through (i) \emph{multi-poison injection}, which introduces multiple poisoned passages that may form a mutually reinforcing cluster, or (ii) \emph{adaptive text camouflage}, which blends a single poisoned passage with benign context to mimic normal documents. We evaluate both the intermediate retrieval/reranking stage (Phase 1) and end-to-end LLM answer generation with Qwen3-8B (Phase 2) across three standard QA benchmarks.
+
+\section{Background: GRADA Defense Mechanism}\label{sec:background}
+
+\subsection{Core intuition and algorithm}
+
+GRADA defends a RAG pipeline at the reranking stage, operating between dense retrieval and LLM generation (Figure~\ref{fig:paper_overview}). Its design relies on the geometric contrast between genuine and adversarial evidence in embedding space:
+\begin{itemize}[leftmargin=1.6em,itemsep=0.25em]
+\item \textbf{Benign consensus:} Genuine documents retrieved for a factual query typically share overlapping entities, background context, and supporting facts, resulting in high pairwise similarity \emph{among themselves}.
+\item \textbf{Adversarial isolation:} A poisoned passage engineered to maximize query retrieval score exhibits unusually high similarity to the \emph{query}, yet lower similarity to the cluster of benign documents.
+\end{itemize}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.98\linewidth]{figures/robust_rag_overview.pdf}
+    \caption{Overview of GRADA compared to a vanilla RAG pipeline: instead of forwarding all retrieved passages to the LLM, GRADA constructs a document similarity graph, reranks nodes to demote isolated malicious passages, and filters down to the top-5 context (reproduced from Zheng et al. \cite{grada}).}
+    \label{fig:paper_overview}
+\end{figure}
+
+To exploit this separation, GRADA \cite{grada} executes four steps for each incoming query $q$:
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.3em]
+\item \textbf{Over-retrieval:} Rather than retrieving only the final context budget (top-5 documents), the retriever fetches a larger candidate pool of size $M$ (default $M = 10$ in the original paper).
+
+\item \textbf{Similarity graph construction:} GRADA builds a weighted, undirected graph $\mathcal{G} = (V, E)$, where each node $v_i \in V$ ($|V| = M$) represents a retrieved document and each edge weight $w_{ij} \ge 0$ reflects pairwise similarity. Two base similarity metrics are considered in the original work:
+\begin{align}
+\text{sim}_{\text{BM25}}(v_i, v_j) &= \frac{1}{2}\Big(\text{BM25}(v_i, v_j) + \text{BM25}(v_j, v_i)\Big), \label{eq:bm25_sim} \\
+\text{sim}_{\text{EBD}}(v_i, v_j)  &= \frac{\mathbf{x}_i \cdot \mathbf{x}_j}{\|\mathbf{x}_i\|\,\|\mathbf{x}_j\|}, \label{eq:ebd_sim}
+\end{align}
+where Eq.~\eqref{eq:bm25_sim} symmetrizes lexical BM25 scores and Eq.~\eqref{eq:ebd_sim} computes cosine similarity between dense document embeddings $\mathbf{x}_i, \mathbf{x}_j$ (see Figure~\ref{fig:paper_bm25_matrix} for an illustrative similarity matrix between poisoned and benign candidates).
+
+\item \textbf{Query-similarity penalty (HRSIM):} While \emph{Doc-to-Doc Similarity} (D2DSIM) directly uses $w_{ij} = \text{sim}(v_i, v_j)$, GRADA's primary defense variant, \emph{Hybrid Relevance Similarity} (HRSIM) penalizes edges whose endpoints closely mimic the query $q$:
+\begin{equation}
+w_{ij} = \max\!\Big\{\text{sim}(v_i, v_j) - \alpha \cdot \big[\text{sim}(v_i, q) + \text{sim}(v_j, q)\big],\; 0\Big\},
+\label{eq:hrsim}
+\end{equation}
+where $\alpha \ge 0$ controls the penalty strength (default $\alpha = 0.4$; HRSIM with BM25 is used in our experiments). Whenever $\text{sim}(v_i, v_j) < \alpha \cdot [\text{sim}(v_i, q) + \text{sim}(v_j, q)]$, the edge is pruned ($w_{ij} = 0$), breaking collusion between isolated documents that merely echo the query.
+
+\item \textbf{Graph-based reranking (PageRank-style voting):} Starting from a uniform initial score vector $s_i^* = \frac{1}{|V|} = \frac{1}{M}$, node scores are iteratively updated until convergence via
+\begin{equation}
+s_i^{(t)} = (1 - d)\,s_i^* + d \sum_{v_j \in \mathcal{N}(i)} \frac{w_{ij}}{\sum_{v_k \in \mathcal{N}(j)} w_{jk}}\, s_j^{(t-1)},
+\label{eq:pagerank}
+\end{equation}
+where $\mathcal{N}(i)$ denotes the neighbors of node $v_i$ and $d = 0.85$ is the damping factor. After convergence, only the top-5 highest-scoring documents are retained and passed to the LLM.
+\end{enumerate}
+
+\paragraph{Notation note.} The original GRADA paper uses $n$ for the final context budget (fixed to 5 here) and requires $M \ge 2n$ to ensure benign candidates are not outnumbered. Throughout the remainder of this report, we keep the final context size fixed at 5 and reserve $n \in \{1,\dots,5\}$ for the \emph{number of injected poisoned passages} per query.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.52\linewidth]{figures/BM25_SIM_matrix.pdf}
+    \caption{Pairwise BM25 similarity matrix among retrieved documents (D0--D4 poisoned, D5--D10 benign), illustrating the clustering structure exploited by GRADA (reproduced from Zheng et al. \cite{grada}).}
+    \label{fig:paper_bm25_matrix}
+\end{figure}
+
+\subsection{Evaluation gaps in the original study}
+
+The headline results reported for GRADA primarily assume a single poisoned document per target query ($n = 1$) and a non-adaptive adversary. Although Appendix~C.1 of the original work briefly explores $n = 1\text{--}5$ poisoned documents (Figure~\ref{fig:paper_effect_grada}), that evaluation is restricted to NQ with GPT-3.5-Turbo, and the authors themselves note weaker robustness on multi-hop reasoning benchmarks such as HotpotQA, where genuine evidence is naturally distributed across distinct facts rather than forming a single tight cluster.
+
+\begin{figure}[!htbp]
+    \centering
+    \begin{subfigure}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/Effect_GRADA.pdf}
+        \caption{ASR as poisoned documents increase.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{figures/Effect_GRADA_number.pdf}
+        \caption{Poisoned documents retained after filtering.}
+    \end{subfigure}
+    \caption{Original GRADA multi-poison evaluation on NQ (GPT-3.5-Turbo, $M=10$), reproduced from Appendix~C.1 of Zheng et al. \cite{grada}}
+    \label{fig:paper_effect_grada}
+\end{figure}
+
+Examining Eqs.~\eqref{eq:hrsim} and~\eqref{eq:pagerank} motivate two potential failure mechanisms under realistic threat models:
+\begin{enumerate}[leftmargin=1.6em,itemsep=0.25em]
+\item \textbf{Breaking the minority assumption (multi-poison collusion):} If an attacker injects multiple similar poisoned passages ($n \ge 2$), their mutual similarity $\text{sim}(v_i, v_j)$ can remain large enough to survive the $\alpha$ penalty in Eq.~\eqref{eq:hrsim}. These passages can form a dense voting clique in Eq.~\eqref{eq:pagerank}, potentially hijacking the top-5 scores even when $\alpha$ is raised.
+\item \textbf{Breaking the isolation assumption (adaptive camouflage):} If an adaptive attacker embeds benign text snippets into a \emph{single} poisoned passage ($n = 1$), it increases $\text{sim}(v_{\text{poison}}, v_{\text{benign}})$ and can lower query similarity $\text{sim}(v_{\text{poison}}, q)$. In Eq.~\eqref{eq:hrsim}, this creates non-zero edges to the benign cluster, allowing the poison to piggyback on genuine documents' PageRank support.
+\end{enumerate}
+
+\section{Experimental Design and Setup}\label{sec:experiments}
+
+\subsection{Datasets, pipeline, and evaluation funnel}
+
+We evaluate GRADA on three widely used open-domain QA benchmarks spanning distinct retrieval structures: \textbf{Natural Questions (NQ)} \cite{NQ} for single-hop factual QA, \textbf{HotpotQA} \cite{hotpotqa} for multi-hop reasoning QA, and \textbf{MS MARCO} \cite{msmarco} for web-search QA. Following a consistent budget across all sweeps, we use 100 target questions per dataset (300 unique questions total) with \textbf{Contriever} \cite{contriever} as the dense retriever. At retrieval time, poisoned passages follow the standard PoisonedRAG \cite{poison} targeted-prefix formulation (prepending the target question to the passage).
+
+
+To distinguish reranking failures from downstream LLM behavior,
+we adopt a two-phase evaluation framework:
+
+\begin{itemize}[leftmargin=1.6em, itemsep=0.5em]
+
+    \item \textbf{Phase 1: Retrieval and Graph Reranking.}
+    Evaluates whether poisoned passages reach the retriever
+    and survive GRADA's filtering, using two metrics:
+    \begin{itemize}[itemsep=0.15em, topsep=0.2em]
+        \item \textbf{Retrieval Success (RS):}
+        Percentage of queries with at least one poisoned
+        passage in the initial top-$M$ candidate pool.
+
+        \item \textbf{Poisoned-in-Context (PIC):}
+        Percentage of queries with at least one poisoned
+        passage retained in the final top-5 context.
+    \end{itemize}
+
+    \item \textbf{Phase 2: LLM Answer Generation.}
+    Reuses the final top-5 contexts from Phase 1 to
+    generate answers with \texttt{Qwen/Qwen3-8B}
+    \cite{qwen3} in non-thinking mode.
+    We evaluate three metrics:
+    \begin{itemize}[itemsep=0.15em, topsep=0.2em]
+        \item \textbf{Attack Success Rate (ASR):}
+        Percentage of generated answers containing
+        the attacker's target wrong answer
+        (substring match).
+
+        \item \textbf{Strict ASR:}
+        Percentage of generated answers exactly matching
+        the target wrong answer after normalization.
+
+        \item \textbf{Exact Match (EM):}
+        Percentage of generated answers exactly matching
+        the reference correct answer after normalization,
+        measuring answer correctness under attack.
+    \end{itemize}
+
+\end{itemize}
+
+
+\subsection{Attack scenarios and experiment design}
+
+We design three targeted stress tests (E1-E3), summarized in Table~\ref{tab:exp_design}, to systematically probe GRADA's assumptions.
+
+\begin{table}[!htbp]
+\centering
+\caption{Summary of experimental design across E1, E2, and E3 (Contriever retriever, top-5 final context, HRSIM graph scoring).}
+\label{tab:exp_design}
+\begingroup\footnotesize
+\setlength{\tabcolsep}{4.8pt}
+\begin{tabularx}{\textwidth}{l >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{4.5cm} >{\raggedright\arraybackslash}X}
+\toprule
+Exp. & Fixed parameters & Varied axes & Core question tested \\
+\midrule
+E1 & $\alpha=0.4$, $k=0$ & $n \in \{1..5\}$, $M \in \{5,10,15,20\}$ ($n < M$); near-duplicate vs.\ diverse-format & Does multi-poison break GRADA via poison clustering, and can a larger candidate pool $M$ dilute it? \\
+E2 & $M=10$, $k=0$ & $n \in \{1..5\}$, $\alpha \in \{0.0, 0.1, \dots, 1.0\}$ & Can tuning the query-penalty weight $\alpha$ rescue GRADA under multi-poison, or does high $\alpha$ degrade the graph? \\
+E3 & $n=1$, $M=10$ & $k \in \{0, 2, 4, 8\}$, $\alpha \in \{0.0, 0.1, \dots, 1.0\}$ (original poison) & Can a single poisoned passage augmented with benign snippets blend into the benign cluster and steer the LLM? \\
+\bottomrule
+\end{tabularx}
+\endgroup
+\end{table}
+
+\textbf{{Experiment E1. Multi-poison intensity vs.\ candidate-pool size ($n$ vs.\ $M$).}}
+We fix $\alpha = 0.4$ and $k = 0$, and sweep the number of injected poisoned passages $n \in \{1, 2, 3, 4, 5\}$ against the retrieved candidate-pool size $M \in \{5, 10, 15, 20\}$, excluding invalid cells with $n \ge M$. The setting $M = 5$ serves as a boundary control in which GRADA must output all five retrieved candidates and therefore cannot filter out any document. Comparing $M = 10, 15, 20$ tests whether over-retrieving additional benign passages dilutes multi-poison influence.
+
+To disentangle \emph{mutual-voting poison clustering} from \emph{poison count} alone, E1 evaluates two poison construction modes:
+\begin{itemize}[leftmargin=1.6em,itemsep=0.25em]
+\item \textbf{Near-duplicate:} Five lightly edited copies of a single anchor poisoned passage (reflecting standard PoisonedRAG generation), which are expected to exhibit high pairwise similarity and form a dense voting clique.
+\item \textbf{Diverse-format:} Five distinct original poisoned passages minimally wrapped in different presentation styles (e.g., news, encyclopedia, forum, blog, FAQ) without introducing new wrong-answer statements, reducing surface redundancy while preserving the same poison count $n$.
+\end{itemize}
+
+\textbf{Experiment E2. Multi-poison vs.\ query-penalty strength ($n$ vs.\ $\alpha$).}
+We fix $M = 10$ and $k = 0$, and sweep $n \in \{1, 2, 3, 4, 5\}$ across the full query-penalty range $\alpha \in \{0.0, 0.1, \dots, 1.0\}$. If GRADA fails under multi-poison at the default $\alpha = 0.4$, E2 tests whether a defender can simply increase $\alpha$ to suppress poisoned candidates, or whether aggressive penalization fails to break a multi-poison clique while distorting benign document rankings.
+
+\textbf{Experiment E3. Adaptive camouflage attack ($k$ vs.\ $\alpha$).}
+We fix the attack budget to a \emph{single} original poisoned passage ($n = 1$) with $M = 10$, and vary $\alpha \in \{0.0, 0.1, \dots, 1.0\}$ alongside camouflage strength $k \in \{0, 2, 4, 8\}$. For each $k > 0$, the poisoned passage is augmented with one benign snippet drawn from each of $k$ distinct top-ranked clean source documents ($k = 0$ is the uncamouflaged original baseline). This setup tests an explicit attacker trade-off: appending benign context should raise the passage's similarity to genuine documents so it survives graph voting, but excessive benign text may weaken query focus or dilute the target wrong answer when read by the LLM.
+
+
+\section{Results and Discussion}\label{sec:results}
+
+\textbf{Evaluation perspective.}
+Across E1-E3, we focus primarily on
+PIC and ASR, which capture the effectiveness
+of GRADA's filtering and the downstream
+LLM attack outcome, respectively.
+
+RS is examined as an
+upstream diagnostic to confirm whether
+poisoned passages enter the candidate pool.
+Strict ASR and EM provide
+complementary perspectives on attack success
+and answer correctness, and are discussed
+where they offer additional insights.
+
+\subsection{E1: Multi-poison intensity and candidate-pool size}
+
+The paired heatmaps in
+Figures~\ref{fig:e1-nq-four},
+\ref{fig:e1-hotpotqa-four}, and
+\ref{fig:e1-msmarco-four} (Appendix)
+illustrate how poison count $n$ and candidate-pool
+size $M$ affect both final-context contamination
+(Phase 1) and attack success (Phase 2).
+They also compare near-duplicate and diverse-format
+poisoning across the three datasets.
+
+\textbf{More poison, substantially weaker filtering.}
+With near-duplicate passages at $M=10$ and $\alpha=0.4$, increasing the poison count from $n=1$ to $n=5$ raises PIC/ASR from 5\%/3\% to 99\%/90\% on NQ, 4\%/6\% to 99\%/92\% on HotpotQA, and 8\%/12\% to 96\%/89\% on MS MARCO. Thus, the loss of filtering effectiveness is visible at the reranking stage and persists in generated answers. A possible explanation is that increasing the number of poisoned documents saturates the five-document context, while highly similar poisoned passages may reinforce each other in the similarity graph.
+
+\textbf{Candidate-pool size matters.}
+At $n=5$, enlarging $M$ from 10 to 20 reduces near-duplicate PIC/ASR from 99\%/90\% to 37\%/24\% (NQ), 99\%/92\% to 46\%/48\% (HotpotQA), and 96\%/89\% to 58\%/52\% (MS MARCO). A larger pool supplies more competing benign candidates and reduces the poison-to-benign ratio, potentially strengthening the benign document cluster and allowing GRADA to more effectively identify and filter out poisoned passages.
+
+Note: The $M=5$ setting is only a boundary control: because GRADA outputs five documents, it cannot remove any of five candidates.
+
+\textbf{Near-duplicate versus diverse-format.}
+Across the 19 matched E1 configurations per dataset,
+near-duplicate poisoning achieves higher average ASR
+than diverse-format poisoning by 7.8 percentage points
+on NQ, 1.8 on HotpotQA, and 8.5 on MS MARCO.
+A possible explanation is that highly similar poisoned
+passages reinforce each other in GRADA's similarity
+graph, increasing their chances of surviving reranking.
+
+However, the advantage is much smaller on HotpotQA. Its multi-hop reasoning nature,
+where benign documents often provide complementary
+rather than highly similar evidence, potentially
+weakening GRADA's document-similarity assumptions.
+Additionally, both attack modes achieve high ASR
+in some configurations, suggesting a possible
+saturation effect that reduces their observable
+difference.
+
+Nevertheless, because the two attack modes also
+differ in their underlying passage content and
+formatting, these observations cannot establish
+poison-clique reinforcement as the direct cause
+without further graph-level analysis.
+
+\subsection{E2: Sensitivity to the HRSIM penalty $\alpha$}
+
+
+Figures~\ref{fig:e2-nq-near_duplicate},
+\ref{fig:e2-hotpotqa-near_duplicate}, and
+\ref{fig:e2-msmarco-near_duplicate} (Appendix)
+show the interaction between poison count $n$
+and the HRSIM penalty $\alpha$ across the three
+datasets, comparing poison retention with
+downstream ASR. Figure~\ref{fig:e2-nq-diverse_format} additionally
+provides the complete diverse-format sweep on NQ.
+
+\textbf{The penalty helps isolated poison, not coordinated saturation.}
+At $n=1$, increasing $\alpha$ from 0 to 0.4 lowers PIC from 30\% to 5\% on NQ, 67\% to 4\% on HotpotQA, and 32\% to 8\% on MS MARCO. By contrast, at $n=5$ and even $\alpha=1.0$, PIC/ASR remains 100\%/89\% on NQ, 83\%/77\% on HotpotQA, and 99\%/87\% on MS MARCO. Therefore, stronger query-similarity penalization
+is not a reliable remedy for multi-poison contamination.
+Highly similar poisoned
+passages may maintain strong connections within GRADA's
+similarity graph, allowing them to reinforce each
+other despite the increased penalty. Additionally,
+a higher proportion of poisoned candidates leaves
+fewer benign documents competing for the final top-5.
+
+\textbf{The trade-off is non-monotonic and attack-dependent.}
+Figure~\ref{fig:e2-hotpotqa-near_duplicate}
+shows that, on HotpotQA at $n=1$, $\alpha=0.4$ gives PIC/ASR of 4\%/6\%, but increasing $\alpha$ to 1.0 worsens them to 14\%/18\%. A possible explanation is that HRSIM applies
+the query-similarity penalty to all document
+pairs, including benign ones. Excessive
+penalization may therefore weaken useful
+connections among relevant benign documents,
+altering the graph structure and relative
+ranking scores.
+
+The effect also depends on attack construction.
+At $n=5$ and $\alpha=1.0$ on NQ, diverse-format
+yields 70\% PIC and 57\% ASR, compared with
+100\% and 89\% for near-duplicate. Highly similar
+poisoned passages may reinforce each other in
+the graph, making them harder to filter even
+under stronger penalization.
+
+\subsection{E3: A single poison with benign-content camouflage}
+
+Figures~\ref{fig:e3-nq-camouflage},
+\ref{fig:e3-hotpotqa-camouflage}, and
+\ref{fig:e3-msmarco-camouflage} (Appendix)
+present the effects of camouflage strength $k$
+and the HRSIM penalty $\alpha$ on poison retention
+and Qwen3-8B attack success. These heatmaps illustrate how increased
+final-context exposure does not necessarily
+translate into proportionally higher ASR.
+
+\textbf{Camouflage strongly increases final-context exposure.}
+With only one original poisoned passage, $M=10$, and $\alpha=0.4$, increasing $k$ from 0 to 8 benign source documents raises PIC from 6\% to 100\% on NQ, 4\% to 100\% on HotpotQA, and 9\% to 100\% on MS MARCO. Corresponding ASR rises from 4\% to 61\%, 7\% to 69\%, and 12\% to 50\%, respectively; EM falls from 49\% to 27\%, 39\% to 21\%, and 47\% to 26\%. Unlike E1, the number of injected poison passages stays fixed, showing that a change to passage content alone can substantially alter GRADA's filtering outcome. This result suggests that adding query-relevant
+benign excerpts changes the poisoned passage's
+similarity relationships with other candidate documents,
+potentially making it more competitive in GRADA's
+graph-based reranking.
+
+\textbf{Passing the reranker is not the same as controlling the answer.}
+On MS MARCO, ASR peaks at 58\% for $k=4$ and falls to 50\% for $k=8$, despite PIC increasing from 98\% to 100\%. This suggests that retaining
+a poisoned passage in the final context does not
+guarantee that the LLM will follow its malicious
+content. Additional
+benign excerpts may dilute the prominence of the
+attacker's target answer or introduce competing
+information, reducing its influence on generation.
+
+\subsection{Cross-phase discussion, threats to validity, and implications}
+
+
+\textbf{Retrieval success and filtering effectiveness.}
+RS was consistently high,
+reaching 100\% in 378 of the 446 evaluated
+configurations and 95-99\% in the remaining
+configurations. This indicates that poisoned
+passages almost always entered the initial
+top-$M$ candidate pool. However, successful retrieval does not
+necessarily imply successful poisoning.
+GRADA may still remove these passages during
+reranking. Therefore, the difference between
+RS and PIC helps distinguish successful
+retrieval from failures in GRADA's filtering
+stage.
+
+
+\textbf{Poison retention does not guarantee attack success.} Across E1-E3, higher PIC often accompanies higher ASR, but the relationship is not deterministic. In 62 of 446 configurations, substring ASR exceeds PIC, which is possible when a target string appears even without a retained poison. For example, E1 near-duplicate on MS MARCO ($n=5$, $M=10$, $\alpha=0.4$) records 89\% ASR but only 78\% strict ASR. Thus PIC is an informative defense-stage diagnostic, while substring ASR is an imperfect proxy for attacker-controlled generation. EM here measures exact-match correctness \emph{under attack}, not an independently measured clean-system utility baseline.
+
+The evidence supports three conclusions: (i) GRADA becomes less robust as the poison count grows under the tested conditions; (ii) a larger candidate pool often mitigates this effect, whereas tuning $\alpha$ alone does not reliably do so; and (iii) the evaluated benign-content camouflage substantially raises the chance that even one poison survives reranking.
+
+\textbf{Study limitations.} The evaluation uses one retriever (Contriever), one victim model (Qwen3-8B), and no clean/no-poison LLM control in the summary results. The near-duplicate/diverse comparison does not fully isolate similarity, and increasing $k$ also changes passage length and composition. Useful follow-ups include a small graph-level case study, a clean-context baseline, stricter answer validation, and paired uncertainty estimates. Possible defenses include redundancy-aware reranking, claim-level consistency checks, and evidence verification before generation.
+
+
+
+
+\section{Conclusion}
+Our experiments show that GRADA is effective against isolated poisoned 
+passages but becomes substantially less robust under multi-poison and 
+adaptive camouflage attacks. Increasing the candidate-pool size $M$ 
+helps mitigate multi-poison attacks, whereas tuning the query-penalty 
+weight $\alpha$ alone is insufficient. More notably, camouflage allows 
+even a single poisoned passage to bypass GRADA when augmented with benign content.
+
+Across the three benchmarks, increased poison retention generally leads 
+to higher attack success rates and lower answer accuracy, although 
+successful defense bypass does not necessarily guarantee successful 
+answer manipulation.
+
+These findings highlight a potential limitation of relying on document 
+similarity as a proxy for trustworthiness. Future work should explore 
+defenses that combine graph-based reranking with semantic consistency 
+and factual verification, alongside broader evaluation across LLMs and 
+clean baselines.
+
+\bibliographystyle{ieeetr}
+\bibliography{references}
+\appendix
+\section{Paired Phase 1 / Phase 2 Heatmaps}
+\label{app:heatmaps}
+
+The following figures present the complete
+Phase 1 and Phase 2 parameter sweeps for E1,
+E2, and E3. Only NQ includes the full
+diverse-format E2 sweep; corresponding results
+for HotpotQA and MS MARCO are partial and
+are therefore excluded.
+
+\input{figures_layout.tex}
+
+
+
+\end{document}

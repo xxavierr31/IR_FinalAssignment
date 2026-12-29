@@ -104,8 +104,8 @@ SVG_THUMBS_UP_ON = (
     '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>'
 )
 SVG_THUMBS_UP_OFF = (
-    '<svg style="width:17px;height:17px;flex-shrink:0;" viewBox="0 0 24 24" '
-    'fill="none" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+    '<svg class="cs-svg-off" style="width:17px;height:17px;flex-shrink:0;" viewBox="0 0 24 24" '
+    'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg>'
 )
 SVG_THUMBS_DOWN_ON = (
@@ -114,8 +114,8 @@ SVG_THUMBS_DOWN_ON = (
     '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>'
 )
 SVG_THUMBS_DOWN_OFF = (
-    '<svg style="width:17px;height:17px;flex-shrink:0;" viewBox="0 0 24 24" '
-    'fill="none" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+    '<svg class="cs-svg-off" style="width:17px;height:17px;flex-shrink:0;" viewBox="0 0 24 24" '
+    'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="M17 14V2"/><path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/></svg>'
 )
 SVG_BOOKMARK_ON = (
@@ -124,8 +124,8 @@ SVG_BOOKMARK_ON = (
     '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>'
 )
 SVG_BOOKMARK_OFF = (
-    '<svg style="width:17px;height:17px;flex-shrink:0;" viewBox="0 0 24 24" '
-    'fill="none" stroke="#cbd5e1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+    '<svg class="cs-svg-off" style="width:17px;height:17px;flex-shrink:0;" viewBox="0 0 24 24" '
+    'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
     '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>'
 )
 
@@ -137,10 +137,20 @@ APP_THEME = gr.themes.Monochrome(
     body_background_fill_dark="#0b0f19",
     body_text_color="#111827",
     body_text_color_dark="#f3f4f6",
+    body_text_color_subdued="#6b7280",
+    body_text_color_subdued_dark="#9ca3af",
+    background_fill_primary="#ffffff",
+    background_fill_primary_dark="#111827",
+    background_fill_secondary="#f9fafb",
+    background_fill_secondary_dark="#1f2937",
+    border_color_primary="#e5e7eb",
+    border_color_primary_dark="#374151",
     block_background_fill="#ffffff",
     block_background_fill_dark="#111827",
     block_border_color="#e5e7eb",
     block_border_color_dark="#263042",
+    block_info_text_color="#6b7280",
+    block_info_text_color_dark="#9ca3af",
     block_border_width="1px",
     block_label_background_fill="transparent",
     block_label_background_fill_dark="transparent",
@@ -298,12 +308,17 @@ footer { display: none !important; }
   color: #6b7280 !important;
   transition: color 0.16s ease, border-color 0.16s ease !important;
 }
+.tabs > .tab-nav button:hover {
+  color: #111827 !important;
+}
 .tabs > .tab-nav button.selected {
   color: #111827 !important;
   border-bottom: 2px solid #111827 !important;
   font-weight: 600 !important;
 }
 .dark .tabs > .tab-nav { border-bottom-color: #374151 !important; }
+.dark .tabs > .tab-nav button { color: #9ca3af !important; }
+.dark .tabs > .tab-nav button:hover { color: #f9fafb !important; }
 .dark .tabs > .tab-nav button.selected { color: #f9fafb !important; border-bottom-color: #f9fafb !important; }
 
 /* Centered Google-style search stage */
@@ -462,6 +477,7 @@ input[type="text"]:focus,
 .dark .cs-toolbar button.secondary img,
 .dark .cs-inspector button.secondary img[src*="reference.svg"],
 .dark .cs-inspector button.secondary img[src*="maximize.svg"],
+.dark .cs-inspector button.secondary img[src*="remove.svg"],
 .dark .cs-upload-stage button.secondary img[src*="clipboard.svg"],
 .dark .cs-refine-bar button.secondary img[src*="compass.svg"],
 .dark .cs-refine-bar button.secondary img[src*="reset.svg"] {
@@ -560,6 +576,9 @@ input[type="text"]:focus,
   line-height: 1.45;
   text-align: center;
 }
+.dark .cs-upload-note {
+  color: #9ca3af;
+}
 .cs-img-search-wrap {
   display: flex !important;
   justify-content: center !important;
@@ -609,7 +628,7 @@ button.cs-icon-btn > img {
   width: 16px !important;
   height: 16px !important;
   margin: 0 !important;
-  filter: grayscale(1) opacity(0.55) !important;
+  filter: grayscale(1) brightness(0.75) opacity(0.72) !important;
   transition: filter 0.15s ease, transform 0.15s ease !important;
 }
 .dark button.cs-icon-btn > img {
@@ -682,6 +701,7 @@ button.cs-icon-btn:hover > img {
   margin-left: 8px;
 }
 .dark .cs-summary-line { color: #f9fafb; }
+.dark .cs-summary-muted { color: #9ca3af; }
 
 /* Refine voting bar — stays sticky near top while scrolling through 35 results */
 .cs-refine-bar {
@@ -723,7 +743,17 @@ button.cs-icon-btn:hover > img {
   gap: 14px;
   font-size: 0.84rem;
   font-weight: 500;
+  color: #111827;
   font-variant-numeric: tabular-nums;
+}
+.dark .cs-icon-strip {
+  color: #f9fafb;
+}
+.cs-svg-off {
+  color: #64748b;
+}
+.dark .cs-svg-off {
+  color: #94a3b8;
 }
 .cs-icon-slot {
   display: inline-flex;
@@ -803,7 +833,7 @@ button.cs-icon-btn:hover > img {
   position: fixed !important;
   inset: 0 !important;
   z-index: 1200 !important;
-  background: rgba(9, 13, 22, 0.88) !important;
+  background: rgba(17, 24, 39, 0.48) !important;
   backdrop-filter: blur(6px) !important;
   display: flex !important;
   flex-direction: column !important;
@@ -815,13 +845,21 @@ button.cs-icon-btn:hover > img {
   border-radius: 0 !important;
   animation: csFadeIn 0.16s ease-out !important;
 }
+.dark .cs-lightbox {
+  background: rgba(9, 13, 22, 0.85) !important;
+}
 .cs-lightbox-inner {
   width: min(1040px, 92vw) !important;
   max-height: 92vh !important;
   padding: 16px !important;
   border-radius: 16px !important;
+  background: #ffffff !important;
+  border: 1px solid #e5e7eb !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18) !important;
+}
+.dark .cs-lightbox-inner {
   background: #111827 !important;
-  border: 1px solid #263042 !important;
+  border-color: #263042 !important;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55) !important;
 }
 .cs-lightbox-bar {
@@ -841,10 +879,13 @@ button.cs-icon-btn:hover > img {
   width: auto !important;
 }
 .cs-lightbox-caption {
-  color: #f9fafb;
+  color: #111827;
   font-size: 0.90rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+.dark .cs-lightbox-caption {
+  color: #f9fafb;
 }
 .cs-lightbox-img {
   background: transparent !important;
@@ -887,6 +928,7 @@ button.cs-icon-btn:hover > img {
   color: #6b7280;
   margin-right: 5px;
 }
+.dark .cs-meta-label { color: #9ca3af; }
 .cs-meta-value {
   font-weight: 600;
   color: #111827;
@@ -1011,6 +1053,7 @@ button.cs-icon-btn:hover > img {
   margin-bottom: 0;
   line-height: 1.38;
 }
+.dark .cs-side-sub { color: #9ca3af; }
 
 /* Compact collapsed bar for Image / Image + Text after a search finishes */
 .cs-compact-query-bar {
@@ -1057,6 +1100,9 @@ button.cs-icon-btn:hover > img {
   border: 1px solid rgba(0, 0, 0, 0.1);
   flex-shrink: 0;
 }
+.dark .cs-compact-thumb {
+  border-color: rgba(255, 255, 255, 0.14);
+}
 .cs-side-panel .grid-wrap,
 .cs-gallery .grid-wrap {
   max-height: none !important;
@@ -1076,6 +1122,9 @@ button.cs-icon-btn:hover > img {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
               box-shadow 0.2s ease !important;
 }
+.dark .cs-gallery .thumbnail-item {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
 .cs-gallery .thumbnail-item:hover {
   transform: translateY(-2px) !important;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12) !important;
@@ -1092,9 +1141,14 @@ button.cs-icon-btn:hover > img {
   backdrop-filter: blur(4px);
 }
 
-/* Invert dark button icons automatically when toggle button is active (primary dark bg) */
-.cs-toolbar button.primary img {
+/* Invert dark button icons automatically when toggle button is active (primary dark bg in light mode) */
+.cs-toolbar button.primary img,
+.cs-refine-bar button.primary img {
   filter: brightness(0) invert(1) !important;
+}
+.dark .cs-toolbar button.primary img,
+.dark .cs-refine-bar button.primary img {
+  filter: brightness(0) !important;
 }
 
 /* Keep Saved Collection thumbnails consistent size even with 1-2 saved photos */
@@ -1133,6 +1187,10 @@ button.primary:active, button.secondary:active {
   border: 1px dashed #d1d5db;
   color: #6b7280;
   font-size: 0.88rem;
+}
+.dark .cs-empty {
+  border-color: #374151;
+  color: #9ca3af;
 }
 """
 
@@ -2249,7 +2307,7 @@ def build_demo(service: SearchEngineService) -> gr.Blocks:
                                 )
                                 saved_use_ref_btn = gr.Button(
                                     "Use as Reference",
-                                    variant="primary",
+                                    variant="secondary",
                                     icon=_icon("reference"),
                                     size="sm",
                                     elem_classes=["cs-compact-btn"],

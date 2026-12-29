@@ -83,10 +83,11 @@ def test_feedback_exclusions_undo_no_drift_and_reset_preserves_bookmarks(tmp_pat
     assert session.round_num == 1
     refined_q = session.q_current.copy()
 
-    # Judged items must be excluded from both panels, and panels remain disjoint
+    # Non-relevant items are excluded from both panels; relevant items remain visible
+    # in main results (not repeated in Broader Matches), and panels remain disjoint.
     main_ids = {r.image_id for r in session.main_results}
     explore_ids = {r.image_id for r in session.explore_results}
-    assert pos_id not in main_ids and pos_id not in explore_ids
+    assert pos_id in main_ids and pos_id not in explore_ids
     assert neg_id not in main_ids and neg_id not in explore_ids
     assert main_ids.isdisjoint(explore_ids)
 

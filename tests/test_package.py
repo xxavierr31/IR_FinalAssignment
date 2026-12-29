@@ -41,7 +41,7 @@ def test_package_dry_run_and_validation(tmp_path, monkeypatch):
     import scripts.package as pkg_mod
 
     monkeypatch.setattr(pkg_mod, "PROJECT_ROOT", root)
-    out_zip = tmp_path / "24125060.zip"
+    out_zip = tmp_path / "apcsearch_code.zip"
     build_package(out_zip)
 
     with zipfile.ZipFile(out_zip, "r") as zf:

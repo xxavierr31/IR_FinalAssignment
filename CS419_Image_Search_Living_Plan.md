@@ -192,7 +192,7 @@ Editorial monochrome Gradio 6 application (**`APCSearch Extended`**, browser tab
 - [x] Bookmarks survive query resets and remain independent from judgments. (Verified via `tests/test_session.py` and `tests/test_e2e_real_gallery.py`.)
 - [x] Session state is isolated. (Per-user `gr.State(value=None)` with lazy `SearchSession` initialization, verified via `tests/test_session.py`.)
 - [ ] A few real queries demonstrate the UI and retrieval quality, including a realistic limitation. (Live Gradio app verified on Colab T4; user manual walkthrough & video recording remaining.)
-- [ ] The submitted ZIP runs in a clean Colab runtime without private development dependencies. (`scripts/package.py` verified via `tests/test_package.py`; repack `24125060.zip` with the new NLVR2 + `MMRet-large` cache and run clean-runtime `main.ipynb` smoke test before final submission.)
+- [ ] The submitted ZIP runs in a clean Colab runtime without private development dependencies. (`scripts/package.py` verified via `tests/test_package.py`; build `apcsearch_code.zip` with the new NLVR2 + `MMRet-large` cache, bundle alongside `main.ipynb`, `README.md`, report/slides, and video demo inside `24125060.zip`, and run a clean-runtime `main.ipynb` smoke test before final submission.)
 
 Quantitative evaluation is optional: if time permits, do one small comparison of initial vs refined residual P@10 or text-only/image-only/fused P@5. Exclude judged items in residual evaluation and report the real results.
 
@@ -211,7 +211,7 @@ Document this workflow in README and test the exact final ZIP from a fresh runti
 | Dec 27 | Remote execution and source sync; small model test; gallery cache; basic retrieval | Done |
 | Dec 28 | Composition, Rocchio, Gradio search UI; migrated to `MMRet-large` + NLVR2 + raw-norm fusion | Done |
 | Dec 29 | Exploration, saved collection, testing and polish; sketch only if stable | Core P1, UI polish & 17/17 tests done; optional sketch/eval open |
-| Dec 30 | Manual validation, clean-runtime packaging, video demo | Ready to repack `24125060.zip`, run clean-runtime `main.ipynb` test & record demo |
+| Dec 30 | Manual validation, clean-runtime packaging, video demo | Ready to build `apcsearch_code.zip`, run clean-runtime `main.ipynb` test & record demo |
 | Dec 31 | Final README, report/slides and submission | `README.md` & `main.ipynb` updated; report/slides & final submission next |
 
 Drop optional experiments and sketch first if behind. Keep the plan updated with actual decisions, test results and completed milestones.

@@ -93,10 +93,12 @@ def test_real_gallery_cache_reload_and_retrieval():
     s_comp_mid.refine(gallery)
 
     assert s_comp_mid.round_num == 1
-    shown = {r.image_id for r in s_comp_mid.main_results} | {
-        r.image_id for r in s_comp_mid.explore_results
-    }
-    assert pos_id not in shown and neg_id not in shown and ref_id not in shown
+    main_ids = {r.image_id for r in s_comp_mid.main_results}
+    explore_ids = {r.image_id for r in s_comp_mid.explore_results}
+    shown = main_ids | explore_ids
+    assert pos_id in main_ids and pos_id not in explore_ids
+    assert neg_id not in shown and ref_id not in shown
+    assert main_ids.isdisjoint(explore_ids)
 
     s_comp_mid.reset_feedback(gallery)
     assert s_comp_mid.round_num == 0

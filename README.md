@@ -37,9 +37,10 @@ No Colab CLI, private GitHub access, or Google Drive mount is required.
 
 1. Open `main.ipynb` in [Google Colab](https://colab.research.google.com/).
 2. Optionally enable a GPU runtime (`Runtime → Change runtime type → T4 GPU`; CPU fallback uses the same `MMRet-large` model and bundled cache).
-3. Click **`Runtime → Run all`**.
-4. When prompted in Cell 1, upload the submission ZIP (`24125060.zip`).
-5. The notebook extracts the project, installs `requirements.txt`, downloads the public `lmms-lab/NLVR2` balanced Parquet splits and extracts unique gallery images if absent (~680 MB, ~20–30 s on Colab), validates the bundled `cache/` (skipping re-encoding), and launches the Gradio web app.
+3. *(Recommended, faster)* Upload `apcsearch_code.zip` (bundled inside `24125060.zip`) into Colab's left **Files** sidebar (`/content/`).
+4. Click **`Runtime → Run all`**.
+   - Cell 1 automatically detects and extracts an already-uploaded `apcsearch_code.zip` in `/content/` (no duplicate upload). If you skipped Step 3, Cell 1 will fall back to an inline upload prompt.
+5. Remaining cells install `requirements.txt`, download the public `lmms-lab/NLVR2` balanced Parquet splits and extract unique gallery images if absent (~680 MB, ~20–30 s on Colab), validate the bundled `cache/` (skipping re-encoding), and launch the Gradio web app.
 
 ---
 
@@ -103,9 +104,9 @@ pytest -v
 
 - **Model:** Pretrained `JUNJIE99/MMRet-large` (CLIP ViT-L/14 architecture trained on MegaPairs for multimodal & composed retrieval; Zhou et al., *"MegaPairs: Massive Data Synthesis for Universal Multimodal Retrieval"*) loaded natively via HuggingFace `transformers` (`CLIPModel`, `CLIPProcessor`) without fine-tuning or custom remote code.
 - **Vector Index:** `faiss-cpu` (`faiss.IndexFlatIP`) over L2-normalized `float32` 768-D embeddings (exact cosine similarity).
-- **Dataset:** NLVR2 (*"A Corpus for Reasoning About Natural Language Grounded in Photographs"*, Alane Suhr, Stephanie Zhou, Ally Zhang, Iris Zhang, Huajun Bai, and Yoav Artzi, ACL 2019), accessed on demand from the public HuggingFace mirror [`lmms-lab/NLVR2`](https://huggingface.co/datasets/lmms-lab/NLVR2) (balanced `dev`, `test_public`, and `test_unseen` splits; ~6,720 unique deduplicated photographs). Used strictly for non-commercial academic coursework; **no raw dataset images are redistributed** in this repository or in the submission archive (`data/` is excluded from both Git and `24125060.zip`).
+- **Dataset:** NLVR2 (*"A Corpus for Reasoning About Natural Language Grounded in Photographs"*, Alane Suhr, Stephanie Zhou, Ally Zhang, Iris Zhang, Huajun Bai, and Yoav Artzi, ACL 2019), accessed on demand from the public HuggingFace mirror [`lmms-lab/NLVR2`](https://huggingface.co/datasets/lmms-lab/NLVR2) (balanced `dev`, `test_public`, and `test_unseen` splits; ~6,720 unique deduplicated photographs). Used strictly for non-commercial academic coursework; **no raw dataset images are redistributed** in this repository or in the packaged archives (`data/` is excluded from Git, `apcsearch_code.zip`, and `24125060.zip`).
 - **UI Framework:** `gradio`.
 
 ## AI Assistance Disclosure
 
-AI coding assistants were used during planning and implementation (designing the architecture, writing modular Python/Gradio code, unit tests, and documentation), with all retrieval logic, cache validation, and remote Colab execution verified via automated tests and interactive runs.
+The overall retrieval pipeline, model and dataset selection (`JUNJIE99/MMRet-large` and `NLVR2`), feature specifications, and iterative UI/UX design were conceived, directed, and refined by the author. AI coding assistants (Google Antigravity) were used in an advisory and implementation-support capacity — helping evaluate technical trade-offs, translate design specifications into modular Python/Gradio code, scaffold unit tests, debug Gradio/Colab environment quirks, and draft documentation. Every design choice, UI adjustment, and retrieval behavior was reviewed and validated through interactive testing on Colab and automated pytest checks.
